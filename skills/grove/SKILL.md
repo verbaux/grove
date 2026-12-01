@@ -120,6 +120,7 @@ grove sync 2                  # by list index
 grove sync my-branch --hooks  # also run afterCreate hooks
 grove sync my-branch --reattach # restore configured symlinks and attached behavior
 grove sync my-branch --json   # machine-readable result
+grove sync my-branch --reattach --dry-run # preview only; add --json for a plan marked "dryRun": true
 ```
 
 Sync is conservative: it copies only missing `.env*` files, creates missing configured symlinks, copies `copyDirs` only when the destination is absent, and updates the stored config hash. For detached worktrees it keeps symlinks disabled and honors `copyDirsOnDetach`; pass `--reattach` to restore attached behavior. Real destination conflicts are preserved, and keep the worktree detached until resolved. It refuses unmanaged/orphan worktrees; run `grove adopt` first.

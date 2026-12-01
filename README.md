@@ -246,7 +246,28 @@ grove sync auth --reattach
 
 # Machine-readable result
 grove sync auth --json
+
+# Preview a reattach without changing anything
+grove sync auth --reattach --dry-run
 ```
+
+`--dry-run` prints what `grove sync` would do with the same flags: missing `.env*` files to copy, symlinks to create, directories to copy, conflicts with their paths and reasons, and whether the worktree mode and stored config hash would change. With `--hooks`, it lists the `afterCreate` commands in order. It does not change files, symlinks, or `.grove/state.json`, and it does not run hooks.
+
+For example, if a detached worktree has its own `node_modules` directory and lacks `.env.local`:
+
+```console
+$ grove sync api --reattach --dry-run
+Dry run: plan to sync "api". Nothing was changed.
+  would copy env: .env.local
+  conflicts (would be skipped):
+    symlink node_modules: destination already exists and is not a symlink
+  mode: would stay detached
+  config hash: would stay unchanged
+```
+
+With `--json`, the output is a plan marked with `"dryRun": true`. It has the fields `alias`, `branch`, `path`, `mode`, `configHash`, `envToCopy`, `symlinksToCreate`, `dirsToCopy`, `conflicts`, and `hooksToRun`.
+
+The plan applies while the worktree, the main checkout, the config, and the state stay the same. It assumes that hooks succeed and does not predict what they change. The preview fails when existing paths would make the sync fail, for example when a file blocks a parent directory or an `.env*` source is a broken symlink. It does not predict all errors, such as missing permissions or a full disk.
 
 `grove sync` only works on Grove-managed worktrees. Adopt orphan worktrees first with `grove adopt`.
 

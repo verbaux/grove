@@ -15,6 +15,7 @@ import (
 )
 
 var (
+	syncDryRun   bool
 	syncHooks    bool
 	syncJSON     bool
 	syncReattach bool
@@ -22,6 +23,7 @@ var (
 
 func init() {
 	rootCmd.AddCommand(syncCmd)
+	syncCmd.Flags().BoolVar(&syncDryRun, "dry-run", false, "show what sync would do without changing anything")
 	syncCmd.Flags().BoolVar(&syncHooks, "hooks", false, "run afterCreate hooks after syncing files")
 	syncCmd.Flags().BoolVar(&syncJSON, "json", false, "print sync result as JSON")
 	syncCmd.Flags().BoolVar(&syncReattach, "reattach", false, "restore configured symlinks and attached sync behavior")
@@ -37,7 +39,10 @@ new copyDirs that are absent in the worktree, and updates the stored config
 hash. Detached worktrees continue to skip symlinks and honor
 copyDirsOnDetach. Pass --reattach to restore configured symlinks and normal
 copy-dir behavior; real destination conflicts keep the worktree detached.
-Hooks are skipped by default; pass --hooks to run afterCreate commands.`,
+Hooks are skipped by default; pass --hooks to run afterCreate commands.
+Pass --dry-run to print the plan without changing files or state and without
+running hooks. The plan assumes that hooks succeed and does not predict what
+they change.`,
 	Args:              cobra.ExactArgs(1),
 	ValidArgsFunction: completeAliases,
 	RunE:              runSync,
@@ -92,6 +97,17 @@ func runSync(cmd *cobra.Command, args []string) error {
 	if !ok {
 		return fmt.Errorf("state entry %q disappeared", resolved.Alias)
 	}
+	if syncDryRun {
+		plan, err := planSync(root, cfg, resolved.Alias, entry, syncReattach, syncHooks)
+		if err != nil {
+			return err
+		}
+		if syncJSON {
+			return printJSON(plan)
+		}
+		printSyncPlan(plan)
+		return nil
+	}
 	result, err := syncManagedWorktree(root, cfg, &s, resolved.Alias, entry, syncJSON, syncReattach)
 	if err != nil {
 		return err
@@ -103,9 +119,39 @@ func runSync(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias string, entry state.WorktreeEntry, quiet, reattach bool) (syncResult, error) {
+// syncFiles performs the file steps of a sync, or predicts them.
+type syncFiles interface {
+	CopyMissingEnvFiles(srcDir, dstDir string) ([]string, error)
+	Symlink(srcDir, dstDir, name string) (bool, error)
+	Exists(path string) (bool, error)
+	CopyDir(src, dst string) (bool, error)
+}
+
+type diskSyncFiles struct{}
+
+func (diskSyncFiles) CopyMissingEnvFiles(srcDir, dstDir string) ([]string, error) {
+	return files.CopyMissingEnvFiles(srcDir, dstDir)
+}
+
+func (diskSyncFiles) Symlink(srcDir, dstDir, name string) (bool, error) {
+	return files.Symlink(srcDir, dstDir, name)
+}
+
+func (diskSyncFiles) Exists(path string) (bool, error) { return files.Exists(path) }
+
+func (diskSyncFiles) CopyDir(src, dst string) (bool, error) { return files.CopyDir(src, dst) }
+
+type syncConflict struct {
+	Kind   string `json:"kind"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// applySyncFiles runs the file steps shared by sync and its dry run. The
+// returned result has the final detached mode.
+func applySyncFiles(root string, cfg config.Config, alias string, entry state.WorktreeEntry, quiet, reattach bool, ops syncFiles) (syncResult, []syncConflict, error) {
 	setupDetached := entry.Detached && !reattach
-	result := syncResult{
+	run := &syncRun{root: root, ops: ops, conflicts: []syncConflict{}, result: syncResult{
 		Alias:           alias,
 		Branch:          entry.Branch,
 		Path:            entry.Path,
@@ -116,78 +162,117 @@ func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias s
 		CopiedDirs:      []string{},
 		SkippedCopyDirs: []string{},
 		RanHooks:        []string{},
-	}
+	}}
 
 	if _, err := os.Stat(entry.Path); errors.Is(err, os.ErrNotExist) {
-		return result, fmt.Errorf("worktree %q path missing: %s", alias, entry.Path)
+		return run.result, run.conflicts, fmt.Errorf("worktree %q path missing: %s", alias, entry.Path)
 	} else if err != nil {
-		return result, err
+		return run.result, run.conflicts, err
 	}
-	symlinks := config.PathExpansion{}
-	if !setupDetached {
-		var err error
-		symlinks, err = config.ExpandSymlink(root, cfg)
-		if err != nil {
-			return result, err
-		}
-	}
-	copyDirs := config.PathExpansion{}
-	if cfg.ShouldCopyDirs(setupDetached) {
-		var err error
-		copyDirs, err = config.ExpandCopyDirs(root, cfg)
-		if err != nil {
-			return result, err
-		}
-	}
-	symlinkWarnings := actionableExpansionWarnings(symlinks.Warnings)
-	copyDirWarnings := actionableExpansionWarnings(copyDirs.Warnings)
-	result.SkippedSymlinks = append(result.SkippedSymlinks, expansionWarningValues(symlinkWarnings)...)
-	result.SkippedCopyDirs = append(result.SkippedCopyDirs, expansionWarningValues(copyDirWarnings)...)
-	if !quiet {
-		printExpansionWarnings("symlink", symlinkWarnings)
-		printExpansionWarnings("copyDir", copyDirWarnings)
-	}
-
-	copiedEnv, err := files.CopyMissingEnvFiles(root, entry.Path)
+	symlinks, copyDirs, err := expandSyncPaths(root, cfg, setupDetached)
 	if err != nil {
-		return result, err
+		return run.result, run.conflicts, err
 	}
-	result.CopiedEnv = copiedEnv
+	run.skipUnexpanded(symlinks.Warnings, copyDirs.Warnings, quiet)
 
-	reattachBlocked := false
-	for _, name := range symlinks.Paths {
-		created, err := files.Symlink(root, entry.Path, name)
+	copiedEnv, err := ops.CopyMissingEnvFiles(root, entry.Path)
+	if err != nil {
+		return run.result, run.conflicts, err
+	}
+	run.result.CopiedEnv = copiedEnv
+
+	symlinkConflict, err := run.createSymlinks(symlinks.Paths)
+	if err != nil {
+		return run.result, run.conflicts, err
+	}
+	if err := run.copyDirs(copyDirs.Paths); err != nil {
+		return run.result, run.conflicts, err
+	}
+
+	run.result.Detached = setupDetached || (reattach && entry.Detached && symlinkConflict)
+	return run.result, run.conflicts, nil
+}
+
+func expandSyncPaths(root string, cfg config.Config, detached bool) (symlinks, copyDirs config.PathExpansion, err error) {
+	if !detached {
+		if symlinks, err = config.ExpandSymlink(root, cfg); err != nil {
+			return symlinks, copyDirs, err
+		}
+	}
+	if cfg.ShouldCopyDirs(detached) {
+		copyDirs, err = config.ExpandCopyDirs(root, cfg)
+	}
+	return symlinks, copyDirs, err
+}
+
+// syncRun collects what the file steps of one sync do or skip.
+type syncRun struct {
+	root      string
+	ops       syncFiles
+	result    syncResult
+	conflicts []syncConflict
+}
+
+func (r *syncRun) skipUnexpanded(symlinks, copyDirs []config.PathExpansionWarning, quiet bool) {
+	symlinks = actionableExpansionWarnings(symlinks)
+	copyDirs = actionableExpansionWarnings(copyDirs)
+	r.result.SkippedSymlinks = append(r.result.SkippedSymlinks, expansionWarningValues(symlinks)...)
+	r.result.SkippedCopyDirs = append(r.result.SkippedCopyDirs, expansionWarningValues(copyDirs)...)
+	r.conflicts = append(r.conflicts, expansionConflicts("symlink", symlinks)...)
+	r.conflicts = append(r.conflicts, expansionConflicts("copyDir", copyDirs)...)
+	if !quiet {
+		printExpansionWarnings("symlink", symlinks)
+		printExpansionWarnings("copyDir", copyDirs)
+	}
+}
+
+// createSymlinks reports whether a real destination blocked any link.
+func (r *syncRun) createSymlinks(names []string) (bool, error) {
+	blocked := false
+	for _, name := range names {
+		created, err := r.ops.Symlink(r.root, r.result.Path, name)
+		if errors.Is(err, files.ErrSymlinkDestinationConflict) {
+			r.result.SkippedSymlinks = append(r.result.SkippedSymlinks, name)
+			r.conflicts = append(r.conflicts, syncConflict{Kind: "symlink", Path: name, Reason: "destination already exists and is not a symlink"})
+			blocked = true
+			continue
+		}
 		if err != nil {
-			if errors.Is(err, files.ErrSymlinkDestinationConflict) {
-				result.SkippedSymlinks = append(result.SkippedSymlinks, name)
-				if reattach && entry.Detached {
-					reattachBlocked = true
-				}
-				continue
-			}
-			return result, fmt.Errorf("symlink %s: %w", name, err)
+			return blocked, fmt.Errorf("symlink %s: %w", name, err)
 		}
 		if created {
-			result.Symlinked = append(result.Symlinked, name)
+			r.result.Symlinked = append(r.result.Symlinked, name)
 		}
 	}
+	return blocked, nil
+}
 
-	for _, name := range copyDirs.Paths {
-		dst := filepath.Join(entry.Path, name)
-		if _, err := os.Stat(dst); err == nil {
-			result.SkippedCopyDirs = append(result.SkippedCopyDirs, name)
+func (r *syncRun) copyDirs(names []string) error {
+	for _, name := range names {
+		dst := filepath.Join(r.result.Path, name)
+		if found, err := r.ops.Exists(dst); err != nil {
+			return err
+		} else if found {
+			r.result.SkippedCopyDirs = append(r.result.SkippedCopyDirs, name)
+			r.conflicts = append(r.conflicts, syncConflict{Kind: "copyDir", Path: name, Reason: "destination already exists"})
 			continue
-		} else if !os.IsNotExist(err) {
-			return result, err
 		}
 
-		copied, err := files.CopyDir(filepath.Join(root, name), dst)
+		copied, err := r.ops.CopyDir(filepath.Join(r.root, name), dst)
 		if err != nil {
-			return result, fmt.Errorf("copy %s: %w", name, err)
+			return fmt.Errorf("copy %s: %w", name, err)
 		}
 		if copied {
-			result.CopiedDirs = append(result.CopiedDirs, name)
+			r.result.CopiedDirs = append(r.result.CopiedDirs, name)
 		}
+	}
+	return nil
+}
+
+func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias string, entry state.WorktreeEntry, quiet, reattach bool) (syncResult, error) {
+	result, _, err := applySyncFiles(root, cfg, alias, entry, quiet, reattach, diskSyncFiles{})
+	if err != nil {
+		return result, err
 	}
 
 	if syncHooks {
@@ -213,8 +298,7 @@ func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias s
 	if err != nil {
 		return result, err
 	}
-	finalDetached := setupDetached || reattachBlocked
-	result.Detached = finalDetached
+	finalDetached := result.Detached
 	if entry.ConfigHash != configHash || entry.Detached != finalDetached {
 		if err := updateManagedState(root, s, func(latest *state.State) error {
 			current, ok := latest.Get(alias)

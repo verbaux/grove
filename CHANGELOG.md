@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `grove sync <name> --dry-run` previews a sync: files to copy, symlinks to create, conflicts with reasons, mode and config hash changes, and, with `--hooks`, the commands in order. It changes nothing and runs no hooks. Supports `--reattach` and `--json`; the JSON plan is marked with `"dryRun": true`
+
 ### Changed
 
 - `grove create` and `grove review` skip TCP ports that are already listening, in addition to ports in Grove state. They scan once with `lsof` (`netstat` fallback). If the scan fails, they warn on stderr and use Grove state only. As a result, the same alias can get a different port depending on what is listening

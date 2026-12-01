@@ -100,6 +100,11 @@ func CopyEnvFiles(srcDir, dstDir string) ([]string, error) {
 // CopyMissingEnvFiles copies .env* files that do not already exist in dstDir.
 // Existing destination files are left untouched.
 func CopyMissingEnvFiles(srcDir, dstDir string) ([]string, error) {
+	return missingEnvFiles(diskView{}, srcDir, dstDir, copyFile)
+}
+
+// missingEnvFiles calls copyEnv for each .env* file that v lacks in dstDir.
+func missingEnvFiles(v view, srcDir, dstDir string, copyEnv func(src, dst string) error) ([]string, error) {
 	files, err := FindEnvFiles(srcDir)
 	if err != nil {
 		return nil, err
@@ -108,14 +113,14 @@ func CopyMissingEnvFiles(srcDir, dstDir string) ([]string, error) {
 	var copied []string
 	for _, rel := range files {
 		dst := filepath.Join(dstDir, rel)
-		if _, err := os.Stat(dst); err == nil {
-			continue
-		} else if !os.IsNotExist(err) {
+		if found, err := exists(v, dst); err != nil {
 			return copied, err
+		} else if found {
+			continue
 		}
 
 		src := filepath.Join(srcDir, rel)
-		if err := copyFile(src, dst); err != nil {
+		if err := copyEnv(src, dst); err != nil {
 			return copied, err
 		}
 		copied = append(copied, rel)
@@ -132,20 +137,8 @@ func Symlink(srcDir, dstDir, name string) (bool, error) {
 	src := filepath.Join(srcDir, name)
 	dst := filepath.Join(dstDir, name)
 
-	if info, err := os.Lstat(dst); err == nil {
-		// dst exists — only ok if it's already a symlink (idempotent)
-		if info.Mode()&os.ModeSymlink != 0 {
-			return false, nil
-		}
-		return false, SymlinkConflictError{Name: name}
-	} else if !os.IsNotExist(err) {
-		return false, err
-	}
-
-	// src doesn't exist — skip silently (e.g. node_modules not yet installed)
-	if _, err := os.Stat(src); os.IsNotExist(err) {
-		return false, nil
-	} else if err != nil {
+	needed, err := needsSymlink(diskView{}, src, dst, name)
+	if err != nil || !needed {
 		return false, err
 	}
 
@@ -276,6 +269,11 @@ func ensureParentWithinRoot(root, path string) error {
 		return fmt.Errorf("%w: %q", ErrUnsafeSymlinkPath, path)
 	}
 	return nil
+}
+
+// Exists reports whether path exists, following symlinks.
+func Exists(path string) (bool, error) {
+	return exists(diskView{}, path)
 }
 
 // CopyDir recursively copies a directory from src to dst.
