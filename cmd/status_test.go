@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -171,7 +172,7 @@ func TestStatusHelpersReportSymlinkAndPortIssues(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := symlinkStatus(dir, []string{"node_modules", ".husky/_"}); got != "1 broken, 1 missing" {
+	if got, _ := symlinkStatus(dir, dir, []string{"node_modules", ".husky/_"}); got != "1 broken, 1 missing" {
 		t.Fatalf("symlinkStatus = %q, want broken and missing counts", got)
 	}
 	if got := portStatus(3001, map[int]int{3001: 2}); got != "collision on 3001" {
@@ -198,5 +199,100 @@ func TestStatusUsesConfiguredBaseBranch(t *testing.T) {
 	}
 	if result.Base != "develop" {
 		t.Fatalf("Base = %q, want develop", result.Base)
+	}
+}
+
+func TestStatusChecksSymlinkDestination(t *testing.T) {
+	cfg := baseConfig()
+	cfg.Symlink = []string{"deps"}
+	root := setupIntegrationRepo(t, cfg)
+	expected := filepath.Join(root, "deps")
+	if err := os.Mkdir(expected, 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := createManagedRemoveTestWorktree(t, root, "auth", "feature/auth", false)
+	link := filepath.Join(path, "deps")
+	relative, err := filepath.Rel(path, expected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := t.TempDir()
+	t.Cleanup(func() { statusJSON = false })
+	for _, target := range []string{relative, wrong} {
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		statusJSON = true
+		out, err := captureStdout(t, func() error { return runStatus(statusCmd, []string{"auth"}) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result struct {
+			Summary   statusSummary
+			Worktrees []struct {
+				SymlinkStatus     string
+				SymlinkMismatches json.RawMessage
+			}
+		}
+		if err := json.Unmarshal([]byte(out), &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Worktrees) != 1 {
+			t.Fatalf("unexpected rows: %s", out)
+		}
+		row := result.Worktrees[0]
+		if target == relative {
+			if row.SymlinkStatus != "ok" || row.SymlinkMismatches != nil || result.Summary.SymlinkIssues != 0 {
+				t.Fatalf("healthy link: %s", out)
+			}
+			continue
+		}
+		var details []map[string]string
+		if row.SymlinkStatus != "1 misdirected" || result.Summary.SymlinkIssues != 1 {
+			t.Fatalf("unexpected summary: %s", out)
+		}
+		if err := json.Unmarshal(row.SymlinkMismatches, &details); err != nil {
+			t.Fatal(err)
+		}
+		if len(details) != 1 || details[0]["name"] != "deps" || details[0]["actual"] != wrong || details[0]["expected"] != expected {
+			t.Fatalf("unexpected mismatch: %v", details)
+		}
+	}
+	statusJSON = false
+	out, err := captureStdout(t, func() error { return runStatus(statusCmd, []string{"auth"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, details, ok := strings.Cut(out, "Misdirected symlinks:\n")
+	if !ok || !strings.Contains(table, "1 misdirected") || strings.Contains(table, wrong) || strings.Contains(table, expected) || details != fmt.Sprintf("  auth: deps → %s (expected %s)\n", wrong, expected) {
+		t.Fatalf("unexpected status output:\n%s", out)
+	}
+}
+
+func TestStatusSelectsOnlyManagedWorktree(t *testing.T) {
+	root := setupIntegrationRepo(t, baseConfig())
+	createManagedRemoveTestWorktree(t, root, "one", "feature/one", false)
+	createManagedRemoveTestWorktree(t, root, "two", "feature/two", false)
+	gitInRepo(t, root, "worktree", "add", "-b", "orphan", filepath.Join(t.TempDir(), "orphan"))
+	statusJSON = true
+	t.Cleanup(func() { statusJSON = false })
+	out, err := captureStdout(t, func() error { return runStatus(statusCmd, []string{"two"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result statusJSONResult
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Summary.Total != 1 || len(result.Worktrees) != 1 || result.Worktrees[0].Alias != "two" {
+		t.Fatalf("unexpected selection: %+v", result)
+	}
+	for _, query := range []string{"1", "orphan", "unknown"} {
+		if err := runStatus(statusCmd, []string{query}); err == nil || err.Error() != fmt.Sprintf("no managed worktree matching %q", query) {
+			t.Errorf("status %q: %v", query, err)
+		}
 	}
 }

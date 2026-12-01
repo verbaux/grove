@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- `grove status <name>` shows one managed worktree by alias, branch, path, or list index. Port collision checks and the orphan count still cover the whole project
+- `grove clean --dry-run` previews managed and orphan worktrees and marks those that require `--force` because they contain initialized or retained submodule data. Use `--dry-run --json` for a machine-readable preview
+- `grove status` counts misdirected symlinks and lists their actual and expected targets below the table. JSON includes a `symlinkMismatches` array on affected worktrees
+
 ## [0.15.0] — 2026-11-11
 
 ### Added

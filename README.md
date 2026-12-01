@@ -160,7 +160,7 @@ payments   feature/payments    /home/dev/myapp-payments      3214   keep through
 
 ---
 
-### `grove status`
+### `grove status [name-or-number]`
 
 Shows a read-only daily overview of managed worktrees. Use it when you want a broader picture than `grove list` without running the full diagnostic checklist from `grove doctor`.
 
@@ -168,7 +168,7 @@ Checks:
 - dirty worktree summary
 - stale paths in `.grove/state.json`
 - config drift against the current `.groverc.json` setup
-- symlink health
+- symlink health, with counts in the SYMLINKS column and actual and expected targets below the table for misdirected links. JSON includes these details in each affected worktree’s `symlinkMismatches` array
 - port assignment collisions
 - orphan worktree count
 - branch freshness against `baseBranch` from `.groverc.json`, or the local default branch when it is unset
@@ -176,6 +176,10 @@ Checks:
 
 ```sh
 grove status
+
+# Inspect one managed worktree by alias, branch, path, or list index.
+# Port collisions and the orphan count still use the whole project.
+grove status auth
 
 # Machine-readable summary and rows
 grove status --json
@@ -397,6 +401,10 @@ Worktrees with initialized or retained submodule data require an explicit `--for
 
 ```sh
 grove clean
+
+# Preview managed and orphan candidates, including their working-tree status
+grove clean --dry-run
+grove clean --dry-run --json
 
 # Allow discarding uncommitted changes or local-only submodule commits
 grove clean --force

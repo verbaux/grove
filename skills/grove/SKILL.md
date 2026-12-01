@@ -93,8 +93,11 @@ grove list --plain    # aliases only
 
 ```sh
 grove status          # daily read-only overview: dirty, drift, stale paths, symlinks, ports, orphans, freshness, notes
+grove status <name>   # inspect one managed worktree by alias, branch, path, or list index
 grove status --json   # machine-readable summary and rows
 ```
+
+Port collision checks and the orphan count cover the whole project even when you select one worktree. Status checks where configured symlinks point. Read the actual and expected paths below the table or in the JSON field `symlinkMismatches`.
 
 Use `grove status` for a quick project overview. Use `grove doctor` when you need a diagnostic checklist with error-level validation.
 
@@ -218,6 +221,8 @@ Protected worktrees are skipped by `clean` and `prune`, and `remove` refuses the
 ### Clean
 
 ```sh
+grove clean --dry-run         # preview managed and orphan worktrees and skipped entries
+grove clean --dry-run --json  # read the preview as JSON
 grove clean          # removes ALL managed worktrees, offers to remove orphans
 grove clean --force  # allow discarding changes or local-only submodule commits
 grove clean --include-protected  # include protected worktrees too
@@ -249,7 +254,7 @@ Use `--dry-run --json` when an agent or script needs to inspect prune candidates
 ## Rules
 
 - NEVER use `git worktree add/remove` directly when Grove is available — bypasses state tracking.
-- `grove clean` is destructive — confirm with user before running.
+- Before running `grove clean`, show the user the `--dry-run` output with the intended flags and confirm the listed removals.
 - Protected worktrees are intentional; do not pass `--include-protected` unless the user explicitly asks.
 - `grove analyze --apply` and `--apply --clean` mutate `.groverc.json`; show the planned diff (use `--dry-run`) and confirm with the user before running without `--yes`.
 - If `beforeRemove` fails, treat it as an intentional block and do not bypass it unless the user explicitly asks.

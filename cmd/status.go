@@ -23,9 +23,14 @@ func init() {
 var statusJSON bool
 
 var statusCmd = &cobra.Command{
-	Use:   "status",
-	Short: "Show worktree health and freshness",
+	Use:               "status [name-or-number]",
+	Args:              cobra.MaximumNArgs(1),
+	ValidArgsFunction: completeAliases,
+	Short:             "Show worktree health and freshness",
 	Long: `Show a read-only daily status view for managed worktrees.
+
+Pass an alias, branch, path, or list index to inspect one managed worktree.
+Port collision checks and the orphan count still use the whole project.
 
 Includes dirty state, stale state paths, config drift, symlink health,
 port assignment issues, orphan count, branch freshness against baseBranch from
@@ -44,19 +49,26 @@ type statusSummary struct {
 	Orphans        int `json:"orphans"`
 }
 
+type symlinkMismatch struct {
+	Name     string `json:"name"`
+	Actual   string `json:"actual"`
+	Expected string `json:"expected"`
+}
+
 type statusRow struct {
-	Alias          string `json:"alias"`
-	Branch         string `json:"branch"`
-	Path           string `json:"path"`
-	Port           int    `json:"port,omitempty"`
-	Protected      bool   `json:"protected,omitempty"`
-	Detached       bool   `json:"detached,omitempty"`
-	Note           string `json:"note,omitempty"`
-	WorktreeStatus string `json:"worktreeStatus"`
-	ConfigStatus   string `json:"configStatus"`
-	SymlinkStatus  string `json:"symlinkStatus"`
-	PortStatus     string `json:"portStatus"`
-	Freshness      string `json:"freshness"`
+	Alias             string            `json:"alias"`
+	Branch            string            `json:"branch"`
+	Path              string            `json:"path"`
+	Port              int               `json:"port,omitempty"`
+	Protected         bool              `json:"protected,omitempty"`
+	Detached          bool              `json:"detached,omitempty"`
+	Note              string            `json:"note,omitempty"`
+	WorktreeStatus    string            `json:"worktreeStatus"`
+	ConfigStatus      string            `json:"configStatus"`
+	SymlinkStatus     string            `json:"symlinkStatus"`
+	SymlinkMismatches []symlinkMismatch `json:"symlinkMismatches,omitempty"`
+	PortStatus        string            `json:"portStatus"`
+	Freshness         string            `json:"freshness"`
 }
 
 type statusJSONResult struct {
@@ -84,7 +96,21 @@ func runStatus(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	result, err := buildStatus(root, cfg, s)
+	selected := ""
+	if len(args) == 1 {
+		wt, err := resolveWorktree(root, args[0])
+		if err != nil {
+			return err
+		}
+		if wt == nil || !wt.InState {
+			return fmt.Errorf("no managed worktree matching %q", args[0])
+		}
+		if _, ok := s.Get(wt.Alias); !ok {
+			return fmt.Errorf("worktree state changed; retry status")
+		}
+		selected = wt.Alias
+	}
+	result, err := buildStatus(root, cfg, s, selected)
 	if err != nil {
 		return err
 	}
@@ -96,7 +122,7 @@ func runStatus(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func buildStatus(root string, cfg config.Config, s state.State) (statusJSONResult, error) {
+func buildStatus(root string, cfg config.Config, s state.State, selected string) (statusJSONResult, error) {
 	symlinks, err := config.ExpandSymlink(root, cfg)
 	if err != nil {
 		return statusJSONResult{}, err
@@ -121,7 +147,9 @@ func buildStatus(root string, cfg config.Config, s state.State) (statusJSONResul
 
 	aliases := make([]string, 0, len(s.Worktrees))
 	for alias := range s.Worktrees {
-		aliases = append(aliases, alias)
+		if selected == "" || alias == selected {
+			aliases = append(aliases, alias)
+		}
 	}
 	sort.Strings(aliases)
 
@@ -134,10 +162,6 @@ func buildStatus(root string, cfg config.Config, s state.State) (statusJSONResul
 
 	for _, alias := range aliases {
 		entry := s.Worktrees[alias]
-		symlinkState := "detached"
-		if !entry.Detached {
-			symlinkState = symlinkStatus(entry.Path, symlinkPaths)
-		}
 		row := statusRow{
 			Alias:          alias,
 			Branch:         entry.Branch,
@@ -148,9 +172,12 @@ func buildStatus(root string, cfg config.Config, s state.State) (statusJSONResul
 			Note:           entry.Note,
 			WorktreeStatus: worktreeStatus(entry.Path),
 			ConfigStatus:   configStatus(entry.ConfigHash, currentHash),
-			SymlinkStatus:  symlinkState,
+			SymlinkStatus:  "detached",
 			PortStatus:     portStatus(entry.Port, portCounts),
 			Freshness:      freshnessStatus(entry.Branch, base),
+		}
+		if !entry.Detached {
+			row.SymlinkStatus, row.SymlinkMismatches = symlinkStatus(root, entry.Path, symlinkPaths)
 		}
 		if isDirtyStatus(row.WorktreeStatus) {
 			result.Summary.Dirty++
@@ -198,15 +225,16 @@ func configStatus(storedHash, currentHash string) string {
 	return "ok"
 }
 
-func symlinkStatus(path string, symlinks []string) string {
+func symlinkStatus(root, path string, symlinks []string) (string, []symlinkMismatch) {
 	if len(symlinks) == 0 {
-		return "none"
+		return "none", nil
 	}
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		return "unknown"
+		return "unknown", nil
 	}
 
 	var missing, local, broken int
+	var mismatches []symlinkMismatch
 	for _, name := range symlinks {
 		link := filepath.Join(path, name)
 		info, err := os.Lstat(link)
@@ -230,8 +258,15 @@ func symlinkStatus(path string, symlinks []string) string {
 		if !filepath.IsAbs(target) {
 			target = filepath.Join(filepath.Dir(link), target)
 		}
-		if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
+		actual, err := os.Stat(target)
+		if err != nil {
 			broken++
+			continue
+		}
+		expected := filepath.Join(root, name)
+		want, err := os.Stat(expected)
+		if err != nil || !os.SameFile(actual, want) {
+			mismatches = append(mismatches, symlinkMismatch{Name: name, Actual: target, Expected: expected})
 		}
 	}
 
@@ -245,10 +280,13 @@ func symlinkStatus(path string, symlinks []string) string {
 	if local > 0 {
 		parts = append(parts, fmt.Sprintf("%d local", local))
 	}
-	if len(parts) > 0 {
-		return strings.Join(parts, ", ")
+	if len(mismatches) > 0 {
+		parts = append(parts, fmt.Sprintf("%d misdirected", len(mismatches)))
 	}
-	return "ok"
+	if len(parts) > 0 {
+		return strings.Join(parts, ", "), mismatches
+	}
+	return "ok", nil
 }
 
 func portStatus(port int, counts map[int]int) string {
@@ -307,6 +345,16 @@ func printStatus(result statusJSONResult) {
 		result.Summary.Orphans,
 	)
 	fmt.Println(renderStatusTable(result.Worktrees))
+	var details []string
+	for _, row := range result.Worktrees {
+		for _, mismatch := range row.SymlinkMismatches {
+			details = append(details, fmt.Sprintf("  %s: %s → %s (expected %s)", row.Alias, mismatch.Name, mismatch.Actual, mismatch.Expected))
+		}
+	}
+	if len(details) > 0 {
+		fmt.Println("Misdirected symlinks:")
+		fmt.Println(strings.Join(details, "\n"))
+	}
 }
 
 func renderStatusTable(rows []statusRow) string {

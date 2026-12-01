@@ -129,7 +129,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <article class="card"><h3>PR review</h3><p><code>grove review 42</code> checks out a GitHub PR into a ready-to-run worktree via <code>gh</code>.</p></article>
 <article class="card"><h3>Interactive picker</h3><p><code>grove cd</code> with no args opens a fuzzy picker. Tab completion everywhere.</p></article>
 <article class="card"><h3>Worktree notes</h3><p><code>grove note auth "waiting for review"</code> keeps short context beside the worktree, shown in list and status.</p></article>
-<article class="card"><h3>Daily status</h3><p><code>grove status</code>: dirty trees, config drift, broken symlinks, port collisions, orphans, branch freshness. Read-only.</p></article>
+<article class="card"><h3>Daily status</h3><p><code>grove status</code>: dirty trees, config drift, broken or misdirected symlinks, port collisions, orphans, branch freshness. Read-only.</p></article>
 <article class="card"><h3>Config sync</h3><p>Changed <code>.groverc.json</code>? <code>grove sync</code> adds missing symlinks, envs and <code>copyDirs</code> to existing worktrees.</p></article>
 </div>
 
@@ -202,7 +202,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <li><code>grove open [name|index]</code><span>Open in your editor; <code>editor</code> config / <code>$EDITOR</code> / <code>--editor</code></span></li>
 <li><code>grove exec &lt;name&gt; -- &lt;cmd&gt;</code><span>Run a command in a worktree with <code>GROVE_PORT</code> set</span></li>
 <li><code>grove list</code><span>Status, detached mode, port, note, index; <code>--json</code> <code>--plain</code></span></li>
-<li><code>grove status</code><span>Read-only health: dirty state, drift, symlinks, ports, orphans, freshness</span></li>
+<li><code>grove status [name|index]</code><span>Read-only health: dirty state, drift, symlinks, ports, orphans, freshness; one worktree by name or index; <code>--json</code></span></li>
 <li><code>grove ps</code><span>Live running/stopped status for assigned ports</span></li>
 <li><code>grove review [pr]</code><span>List open PRs or check one out; <code>--name</code> sets the alias</span></li>
 <li><code>grove rename &lt;name&gt; &lt;alias&gt;</code><span>Rename a worktree; preserves its port</span></li>
@@ -211,7 +211,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <details class="grp"><summary><span class="idx">03</span><h4>Maintenance<span>when things get messy</span></h4><span class="cnt">8 commands</span><span class="chev">+</span></summary>
 <ul class="rows">
 <li><code>grove remove &lt;name&gt;</code><span>Remove safely; <code>--force</code> <code>--delete-branch</code> <code>--include-protected</code></span></li>
-<li><code>grove clean</code><span>Remove managed worktrees + orphans; protected ones skipped</span></li>
+<li><code>grove clean</code><span>Remove managed worktrees + orphans; protected ones skipped; <code>--dry-run</code> <code>--json</code> previews and flags trees that need <code>--force</code></span></li>
 <li><code>grove prune</code><span>Remove merged worktrees, or select worktrees with neither an origin branch nor an open PR using <code>--stale</code> (requires <code>gh</code>), or every <code>grove review</code> worktree using <code>--reviews</code>; <code>--base</code> <code>--dry-run</code> <code>--yes</code></span></li>
 <li><code>grove sync &lt;name&gt;</code><span>Apply current config to a worktree; <code>--hooks</code> <code>--reattach</code></span></li>
 <li><code>grove protect &lt;name&gt;</code><span>Keep out of remove/clean/prune; <code>grove unprotect</code> reverses</span></li>

@@ -13,7 +13,7 @@ Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 - ` + "`grove create <branch> --json`" + ` — create worktree (.env copy, symlinks, hooks); prints alias, path, port. ` + "`--name <alias>`" + `, ` + "`--from <base>`" + `, ` + "`--detach`" + ` (no shared symlinks)
 - ` + "`grove review <pr-number> --json`" + ` — check out a PR into a worktree (requires gh CLI); without a number lists open PRs
 - ` + "`grove exec <alias-or-index> -- <command>`" + ` — run in a worktree with ` + "`GROVE_PORT`" + ` etc. set (cd does not persist between shell calls; use ` + "`sh -c`" + ` for pipes)
-- ` + "`grove list --json`" + ` / ` + "`grove status --json`" + ` — worktrees with path, port, status, note
+- ` + "`grove list --json`" + ` / ` + "`grove status [alias] --json`" + ` — worktrees with path, port, status, note
 - ` + "`grove ps --json`" + ` — live listeners on assigned worktree ports (read-only)
 - ` + "`grove sync <alias> --json`" + ` — apply current config to an existing worktree
 - ` + "`grove note <alias> \"text\"`" + ` — short local note; ` + "`--clear`" + ` removes it
@@ -24,6 +24,7 @@ Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 - ` + "`grove protect <alias>`" + ` / ` + "`grove unprotect <alias>`" + ` — keep a worktree out of remove, clean, and prune
 - ` + "`grove prune --dry-run --json`" + ` — preview merged worktrees that prune would remove
 - ` + "`grove prune --stale --dry-run --json`" + ` — instead preview worktrees with neither an origin branch nor an open PR in origin's GitHub repository; requires authenticated gh and network access
+- ` + "`grove clean --dry-run --json`" + ` — preview managed and orphan worktrees clean would remove, including which ones require ` + "`--force`" + `
 
 ### Rules
 
@@ -31,6 +32,7 @@ Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 - Always pass an alias or index to ` + "`grove cd`" + ` / ` + "`grove open`" + `; without one they need an interactive terminal
 - Run dev servers on the worktree's own port: ` + "`$GROVE_PORT`" + ` inside ` + "`grove exec`" + ` and hooks, or ` + "`port`" + ` in ` + "`grove list --json`" + `; it is stable per worktree
 - Do not pass ` + "`--force`" + `, ` + "`--include-protected`" + `, or run ` + "`grove clean`" + ` / ` + "`grove prune`" + ` without user confirmation
+- Before asking the user to confirm ` + "`grove clean`" + `, show the preview with the same flags plus ` + "`--dry-run`" + `
 - If ` + "`beforeRemove`" + ` blocks removal, treat it as intentional
 - Stale candidates may contain unpublished, unmerged work; preview them before asking for removal approval. With ` + "`--stale --delete-branch`" + `, unmerged branches are kept unless ` + "`--force`" + ` is set
 `
