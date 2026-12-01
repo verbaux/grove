@@ -37,7 +37,8 @@ var doctorCmd = &cobra.Command{
 	Short: "Diagnose grove configuration and worktree health",
 	Long: `Run a set of checks against the current project's grove configuration,
 state, and worktrees. Reports problems with config validity, missing paths,
-orphan worktrees, broken symlinks, port collisions, and required tools.
+orphan worktrees, broken and misdirected symlinks, port collisions, and
+required tools.
 
 With --fix, Grove repairs safe, unambiguous local issues and then runs the
 diagnostics again. It never removes a worktree.

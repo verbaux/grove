@@ -15,7 +15,7 @@ Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 - ` + "`grove exec <alias-or-index> -- <command>`" + ` — run in a worktree with ` + "`GROVE_PORT`" + ` etc. set (cd does not persist between shell calls; use ` + "`sh -c`" + ` for pipes)
 - ` + "`grove list --json`" + ` / ` + "`grove status [alias] --json`" + ` — worktrees with path, port, status, note
 - ` + "`grove ps --json`" + ` — live listeners on assigned worktree ports (read-only)
-- ` + "`grove sync <alias> --json`" + ` — apply current config to an existing worktree
+- ` + "`grove sync <alias> --json`" + ` — apply current config to an existing worktree; add ` + "`--dry-run`" + ` to preview without changes
 - ` + "`grove note <alias> \"text\"`" + ` — short local note; ` + "`--clear`" + ` removes it
 - ` + "`grove rename <alias-or-index> <new-alias>`" + ` — rename a managed worktree; keeps its port
 - ` + "`grove detach`" + ` — run inside a worktree to remove shared symlinks; ` + "`--copy`" + ` copies their contents first

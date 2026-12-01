@@ -576,7 +576,7 @@ Checks:
 - no orphan worktrees (git knows about them, grove doesn't)
 - tracked paths match the path git reports (older versions could store a symlinked spelling, such as `/var` instead of `/private/var` on macOS)
 - tracked worktrees were created with the current `.groverc.json` setup
-- configured symlinks in each worktree point to real targets. Outside detached worktrees, a link to an existing target other than the one in the main worktree is a warning
+- configured symlinks in each worktree point to real targets. Outside detached worktrees, a link to an existing target other than the one in the main worktree is a warning. A target that cannot be checked, for example because of a symlink loop, is also a warning
 - no port collisions in state
 - configured `symlink` and `copyDirs` paths still exist in the main repo (warn on stale entries)
 - detected project conventions (husky, package managers, direnv, mise, Python, Cargo, Gradle, …) suggest config additions
@@ -745,7 +745,7 @@ Project config, lives in the repo root.
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.16.0/groverc.schema.json",
+  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.17.0/groverc.schema.json",
   "worktreeDir": "../",
   "prefix": "myapp",
   "symlink": ["node_modules"],

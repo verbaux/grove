@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-12-01
+
 ### Added
 
 - `grove sync <name> --dry-run` previews a sync: files to copy, symlinks to create, conflicts with reasons, mode and config hash changes, and, with `--hooks`, the commands in order. It changes nothing and runs no hooks. Supports `--reattach` and `--json`; the JSON plan is marked with `"dryRun": true`
@@ -9,6 +11,12 @@
 ### Changed
 
 - `grove create` and `grove review` skip TCP ports that are already listening, in addition to ports in Grove state. They scan once with `lsof` (`netstat` fallback). If the scan fails, they warn on stderr and use Grove state only. As a result, the same alias can get a different port depending on what is listening
+
+### Fixed
+
+- `grove doctor` warns when a configured symlink points to an existing target other than the one in the main worktree, instead of reporting it as healthy. It shows the actual and expected targets, `--fix` leaves the link in place, and detached worktrees are not checked for this
+- `grove doctor`, `grove doctor --fix`, and `grove status` resolve symlink targets as the OS does. A relative target with `..` after an intermediate symlink is no longer misread, and `--fix` no longer replaces such a link when its target exists
+- `grove doctor` warns when it cannot check a symlink target, for example because of a symlink loop, instead of reporting it as healthy
 
 ## [0.16.0] — 2026-12-01
 

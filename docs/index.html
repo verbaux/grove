@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="base.css?v=v0.16.0">
-<link rel="stylesheet" href="skin-manual.css?v=v0.16.0">
+<link rel="stylesheet" href="base.css?v=v0.17.0">
+<link rel="stylesheet" href="skin-manual.css?v=v0.17.0">
 <script>(function(){try{var d=document.documentElement;d.setAttribute('data-theme',localStorage.getItem('grove-theme')||'dark');}catch(e){}})();</script>
 </head>
 <body>
@@ -28,7 +28,7 @@
 <div class="wrap">
 <div class="hero-grid">
 <div>
-<div class="eyebrow"><i></i>latest release · <span data-version>v0.16.0</span></div>
+<div class="eyebrow"><i></i>latest release · <span data-version>v0.17.0</span></div>
 <h1>Git worktrees <em>without</em> the setup friction.</h1>
 <p class="lede"><code>git worktree add</code> is the easy part. <code>.env</code> files, <code>node_modules</code>, build caches, install scripts — that's where every team gives up. Grove automates it.</p>
 <div class="cta"><a class="btn pri" href="#install">Install Grove</a><a class="btn ghost" href="https://github.com/verbaux/grove" target="_blank" rel="noopener">Star on GitHub</a></div>
@@ -130,7 +130,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <article class="card"><h3>Interactive picker</h3><p><code>grove cd</code> with no args opens a fuzzy picker. Tab completion everywhere.</p></article>
 <article class="card"><h3>Worktree notes</h3><p><code>grove note auth "waiting for review"</code> keeps short context beside the worktree, shown in list and status.</p></article>
 <article class="card"><h3>Daily status</h3><p><code>grove status</code>: dirty trees, config drift, broken or misdirected symlinks, port collisions, orphans, branch freshness. Read-only.</p></article>
-<article class="card"><h3>Config sync</h3><p>Changed <code>.groverc.json</code>? <code>grove sync</code> adds missing symlinks, envs and <code>copyDirs</code> to existing worktrees.</p></article>
+<article class="card"><h3>Config sync</h3><p>Changed <code>.groverc.json</code>? <code>grove sync</code> adds missing symlinks, envs and <code>copyDirs</code> to existing worktrees. Preview with <code>--dry-run</code>.</p></article>
 </div>
 
 <div class="fpanel" data-fp="safety">
@@ -213,7 +213,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <li><code>grove remove &lt;name&gt;</code><span>Remove safely; <code>--force</code> <code>--delete-branch</code> <code>--include-protected</code></span></li>
 <li><code>grove clean</code><span>Remove managed worktrees + orphans; protected ones skipped; <code>--dry-run</code> <code>--json</code> previews and flags trees that need <code>--force</code></span></li>
 <li><code>grove prune</code><span>Remove merged worktrees, or select worktrees with neither an origin branch nor an open PR using <code>--stale</code> (requires <code>gh</code>), or every <code>grove review</code> worktree using <code>--reviews</code>; <code>--base</code> <code>--dry-run</code> <code>--yes</code></span></li>
-<li><code>grove sync &lt;name&gt;</code><span>Apply current config to a worktree; <code>--hooks</code> <code>--reattach</code></span></li>
+<li><code>grove sync &lt;name&gt;</code><span>Apply current config to a worktree; <code>--hooks</code> <code>--reattach</code> <code>--dry-run</code> <code>--json</code></span></li>
 <li><code>grove protect &lt;name&gt;</code><span>Keep out of remove/clean/prune; <code>grove unprotect</code> reverses</span></li>
 <li><code>grove adopt</code><span>Register an orphan worktree</span></li>
 <li><code>grove detach</code><span>Remove symlinks; <code>--copy</code> preserves contents first</span></li>

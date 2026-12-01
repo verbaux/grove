@@ -4,9 +4,13 @@ Planned direction for Grove. Horizons are priority buckets, not hard dates — i
 
 ## Current status
 
-Latest published tag: `v0.16.0`. Grove can preview cleanup, report status for one worktree, and identify symlinks pointing to the wrong target.
+Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports when it assigns one, and `grove doctor` reports misdirected symlinks.
 
 ## Recently shipped
+
+- **Sync preview.** `grove sync <name> --dry-run` shows planned changes and conflicts without changing anything or running hooks.
+- **Listening-port check.** `grove create` and `grove review` skip TCP ports that are already listening.
+- **Accurate symlink checks.** `grove doctor` reports misdirected symlinks, and `doctor`, `doctor --fix`, and `status` resolve targets as the OS does.
 
 - **Cleanup preview.** `grove clean --dry-run --json` lists managed and orphan worktrees and explains when removal requires `--force`.
 - **Per-worktree status.** `grove status <name>` inspects one managed worktree. Misdirected symlinks include their actual and expected targets in text and JSON.
