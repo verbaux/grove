@@ -14,6 +14,7 @@ import (
 	"github.com/verbaux/grove/internal/files"
 	"github.com/verbaux/grove/internal/git"
 	"github.com/verbaux/grove/internal/ports"
+	"github.com/verbaux/grove/internal/processes"
 	"github.com/verbaux/grove/internal/state"
 )
 
@@ -51,6 +52,8 @@ var createCmd = &cobra.Command{
 	Long: `Create a new git worktree for a branch and set it up automatically.
 
 Grove will:
+  - Assign a port that is not in Grove state or detected as listening
+    (if the listener scan fails, warn and use Grove state only)
   - Create the worktree with git worktree add
   - Copy all .env* files found in the project
   - Create symlinks for configured directories (e.g. node_modules)
@@ -137,6 +140,13 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		if e.Port != 0 {
 			used[e.Port] = true
 		}
+	}
+	snapshot, err := processes.FindListeners()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "  warning: %v; choosing a port from Grove state only\n", err)
+	}
+	for p := range snapshot.Listeners {
+		used[p] = true
 	}
 	port, err := ports.Allocate(alias, portMin, portMax, used)
 	if err != nil {

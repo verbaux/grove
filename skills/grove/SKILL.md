@@ -47,6 +47,8 @@ grove create feature/my-branch --json       # machine-readable result
 
 Creates worktree, copies `.env*`, sets up symlinks, copies `copyDirs`, runs `afterCreate`. Detached creates skip `copyDirs` when `copyDirsOnDetach` is `false`. Rolls back `git worktree add` on setup failure and deletes the branch if create made it. A branch that exists only on a remote is checked out from it with upstream tracking.
 
+`create` and `review` assign a port that is neither in Grove state nor detected as listening by one `lsof` scan (`netstat` fallback). If the scan fails, they warn on stderr and use Grove state only. If no port in the range is free, they fail before adding the worktree. `adopt` and `doctor --fix` don't scan listeners.
+
 Use `--detach` when branch has different dependencies than main (e.g. major `package.json` bump) — produces a standalone worktree that won't share `node_modules` with main.
 
 `afterCreate` env vars: `$GROVE_PORT`, `$GROVE_ALIAS`, `$GROVE_BRANCH`, `$GROVE_PATH`.
@@ -259,5 +261,5 @@ Use `--dry-run --json` when an agent or script needs to inspect prune candidates
 - `grove analyze --apply` and `--apply --clean` mutate `.groverc.json`; show the planned diff (use `--dry-run`) and confirm with the user before running without `--yes`.
 - If `beforeRemove` fails, treat it as an intentional block and do not bypass it unless the user explicitly asks.
 - When the user asks why hooks/builds/installs aren't running in a worktree, run `grove analyze` (or `grove doctor`) first — most setup gaps are surfaced as detector suggestions or stale-path warnings.
-- Reference `$GROVE_PORT` in `afterCreate` / dev commands (stable hash of alias in `portRange`).
+- Reference `$GROVE_PORT` in `afterCreate` / dev commands (assigned from `portRange`, starting at a hash of the alias; read the actual value instead of computing it).
 - Renaming a worktree preserves its assigned port; do not assume the port is re-hashed from the new alias.

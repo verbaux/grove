@@ -63,7 +63,7 @@
     "portRange": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Port range assigned deterministically to each worktree. Defaults to 3001-3999.",
+      "description": "Port range for worktrees. Selection starts from a hash of the alias and skips ports in Grove state; grove create and grove review also skip detected TCP listeners. Defaults to 3001-3999.",
       "properties": {
         "min": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "max": { "type": "integer", "minimum": 1, "maximum": 65535 }

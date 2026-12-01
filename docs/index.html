@@ -92,7 +92,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <div class="ba rv">
 <div class="ba-col"><span class="ba-tag">plain git worktree add</span><ul><li><span class="x">✕</span><span><code>.env</code> files missing</span></li><li><span class="x">✕</span><span>no <code>node_modules</code>, full reinstall</span></li><li><span class="x">✕</span><span>cold build cache</span></li><li><span class="x">✕</span><span>port 3000 collision</span></li><li><span class="x">✕</span><span>setup script not run</span></li><li><span class="x">✕</span><span>orphans when you forget</span></li></ul></div>
 <div class="ba-arrow" aria-hidden="true"><svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 24 H38"></path><path d="M30 16 L38 24 L30 32"></path></svg></div>
-<div class="ba-col after"><span class="ba-tag">with grove create</span><ul><li><span class="y">✓</span><span><code>.env*</code> copied recursively</span></li><li><span class="y">✓</span><span><code>node_modules</code> symlinked</span></li><li><span class="y">✓</span><span><code>.next</code> / <code>dist</code> warm-copied</span></li><li><span class="y">✓</span><span>stable port from alias hash</span></li><li><span class="y">✓</span><span><code>afterCreate</code> hook runs</span></li><li><span class="y">✓</span><span>state locked + atomic in <code>.grove/state.json</code></span></li></ul></div>
+<div class="ba-col after"><span class="ba-tag">with grove create</span><ul><li><span class="y">✓</span><span><code>.env*</code> copied recursively</span></li><li><span class="y">✓</span><span><code>node_modules</code> symlinked</span></li><li><span class="y">✓</span><span><code>.next</code> / <code>dist</code> warm-copied</span></li><li><span class="y">✓</span><span>stable port, skips detected listeners</span></li><li><span class="y">✓</span><span><code>afterCreate</code> hook runs</span></li><li><span class="y">✓</span><span>state locked + atomic in <code>.grove/state.json</code></span></li></ul></div>
 </div>
 </div>
 </section>
@@ -125,7 +125,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <div class="prow"><span class="a">auth</span><span class="d"></span><span class="q">:3487</span></div>
 <div class="prow"><span class="a">payments</span><span class="d"></span><span class="q">:3612</span></div>
 <div class="prow"><span class="a">pr-42</span><span class="d"></span><span class="q">:3721</span></div></div>
-<div class="txt"><h3>Per-worktree ports</h3><p>Every worktree gets a stable port hashed from its alias — same alias, same port, every time. Exposed as <code>$GROVE_PORT</code> in your setup script.</p></div></article>
+<div class="txt"><h3>Per-worktree ports</h3><p>Every worktree gets a saved port, starting from a hash of its alias. <code>create</code> and <code>review</code> skip ports in Grove state and detected listeners. Exposed as <code>$GROVE_PORT</code> in your setup script.</p></div></article>
 <article class="card"><h3>PR review</h3><p><code>grove review 42</code> checks out a GitHub PR into a ready-to-run worktree via <code>gh</code>.</p></article>
 <article class="card"><h3>Interactive picker</h3><p><code>grove cd</code> with no args opens a fuzzy picker. Tab completion everywhere.</p></article>
 <article class="card"><h3>Worktree notes</h3><p><code>grove note auth "waiting for review"</code> keeps short context beside the worktree, shown in list and status.</p></article>

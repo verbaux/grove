@@ -106,6 +106,8 @@ Creates a worktree for a branch and sets it up automatically:
 5. Runs `afterCreate` command if set
 6. Saves an alias for easy reference
 
+Before step 1, Grove assigns a port that is neither in Grove state nor detected as listening. If no port in the range is free, the command fails without creating the worktree. See [Per-worktree ports](#per-worktree-ports).
+
 If the branch doesn't exist locally but exists on a remote (`origin` preferred), it's created from that remote branch with upstream tracking. Otherwise it's created from current HEAD. If setup fails, Grove removes the worktree and deletes the branch when this run created it.
 
 **Flags:**
@@ -878,7 +880,11 @@ Detached worktrees created by an older Grove version have no stored mode. Run `g
 
 ## Per-worktree ports
 
-Each worktree gets a stable, deterministic port derived from its alias (hashed into `portRange`, default `3001–3999`). Collisions are resolved via linear probing against already-used ports. The assigned port is saved in `.grove/state.json` so it never changes as long as the worktree exists.
+Each worktree gets a port from `portRange` (default `3001–3999`). Grove hashes the alias to pick the preferred port. If that port is taken, Grove tries the following ports in order and wraps around at the end of the range. The assigned port is saved in `.grove/state.json` and doesn't change while Grove tracks the worktree. A new worktree with the same alias can get a different port if the set of taken ports differs.
+
+A port is taken if Grove state assigns it to another worktree. `grove create` and `grove review` also skip TCP ports that are listening. They scan once, with `lsof` or with `netstat` as a fallback. If the scan fails, they print a warning to stderr and use only the ports in Grove state. `grove adopt` and `grove doctor --fix` don't scan listeners.
+
+The scan doesn't reserve the port, so another process can start listening on it later. Without root access, `lsof` can omit other users' listeners.
 
 Available as `$GROVE_PORT` in `afterCreate`:
 

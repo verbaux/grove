@@ -39,6 +39,7 @@ With a PR number, creates a worktree for that PR.
 Grove will:
   - Fetch the PR branch from GitHub (via gh CLI)
   - Create a worktree for the PR
+  - Assign a port the same way grove create does
   - Copy all .env* files and create symlinks as usual
 
 Requires the GitHub CLI (gh) to be installed and authenticated.`,

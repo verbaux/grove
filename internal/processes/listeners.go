@@ -1,4 +1,4 @@
-// Package processes discovers local TCP listeners for Grove-assigned ports.
+// Package processes discovers local TCP listeners.
 package processes
 
 import (

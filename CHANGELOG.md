@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `grove create` and `grove review` skip TCP ports that are already listening, in addition to ports in Grove state. They scan once with `lsof` (`netstat` fallback). If the scan fails, they warn on stderr and use Grove state only. As a result, the same alias can get a different port depending on what is listening
+
 ## [0.16.0] — 2026-12-01
 
 ### Added
