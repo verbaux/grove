@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-01
+
 ### Added
 
 - `grove status <name>` shows one managed worktree by alias, branch, path, or list index. Port collision checks and the orphan count still cover the whole project

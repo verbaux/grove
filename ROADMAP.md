@@ -4,9 +4,12 @@ Planned direction for Grove. Horizons are priority buckets, not hard dates — i
 
 ## Current status
 
-Latest published tag: `v0.15.0`. This release adds `grove prune --reviews` to remove every worktree created by `grove review`, and a `baseBranch` config key for projects whose PRs merge into a branch other than the remote's default.
+Latest published tag: `v0.16.0`. Grove can preview cleanup, report status for one worktree, and identify symlinks pointing to the wrong target.
 
 ## Recently shipped
+
+- **Cleanup preview.** `grove clean --dry-run --json` lists managed and orphan worktrees and explains when removal requires `--force`.
+- **Per-worktree status.** `grove status <name>` inspects one managed worktree. Misdirected symlinks include their actual and expected targets in text and JSON.
 
 - **Review-worktree cleanup.** `grove prune --reviews` selects every worktree created by `grove review`, merged or not, without `gh` or network access. `grove review` saves the PR number in state, so a custom `--name` still qualifies; unmerged branches are kept unless `--force` is set.
 - **Configurable base branch.** `baseBranch` in `.groverc.json` sets the branch that `grove prune` checks merges against and `grove status` measures freshness against, such as `develop`; `grove prune --base` still overrides it.
