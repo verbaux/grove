@@ -175,7 +175,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 		diags = append(diags, diagOrphans(s, worktrees)...)
 	}
 	diags = append(diags, diagConfigDrift(cfg, s)...)
-	diags = append(diags, diagSymlinks(symlinkPaths, s)...)
+	diags = append(diags, diagSymlinks(root, symlinkPaths, s)...)
 	diags = append(diags, diagPortCollisions(s)...)
 	diags = append(diags, pathDiags...)
 	diags = append(diags, diagWorkspaceNodeModules(root, cfg)...)
@@ -298,14 +298,7 @@ func fixBrokenSymlinks(root string, symlinks []string, snapshot state.State) ([]
 			if err != nil || info.Mode()&os.ModeSymlink == 0 {
 				continue
 			}
-			target, err := os.Readlink(link)
-			if err != nil {
-				continue
-			}
-			if !filepath.IsAbs(target) {
-				target = filepath.Join(filepath.Dir(link), target)
-			}
-			if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Stat(link); !errors.Is(err, os.ErrNotExist) {
 				continue
 			}
 			candidates = append(candidates, brokenSymlinkCandidate{
@@ -473,10 +466,11 @@ func diagOrphans(s state.State, worktrees []git.Worktree) []diagnostic {
 	return out
 }
 
-func diagSymlinks(symlinks []string, s state.State) []diagnostic {
+func diagSymlinks(root string, symlinks []string, s state.State) []diagnostic {
 	var out []diagnostic
 	checked := 0
 	broken := 0
+	misdirected := 0
 	for _, alias := range slices.Sorted(maps.Keys(s.Worktrees)) {
 		entry := s.Worktrees[alias]
 		for _, name := range symlinks {
@@ -495,16 +489,28 @@ func diagSymlinks(symlinks []string, s state.State) []diagnostic {
 				broken++
 				continue
 			}
-			if !filepath.IsAbs(target) {
-				target = filepath.Join(filepath.Dir(link), target)
-			}
-			if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
+			target, actual, err := statSymlink(link, target)
+			if errors.Is(err, os.ErrNotExist) {
 				out = append(out, diagnostic{levelError, fmt.Sprintf("broken symlink: %s → %s", link, target)})
 				broken++
+				continue
+			}
+			if err != nil {
+				out = append(out, diagnostic{levelWarn, fmt.Sprintf("cannot check symlink %s → %s: %v", link, target, err)})
+				broken++
+				continue
+			}
+			// A detached worktree does not have to share files with the main one.
+			if entry.Detached {
+				continue
+			}
+			if mismatch := checkSymlinkDestination(root, name, target, actual); mismatch != nil {
+				out = append(out, diagnostic{levelWarn, fmt.Sprintf("misdirected symlink: %s → %s (expected %s)", link, mismatch.Actual, mismatch.Expected)})
+				misdirected++
 			}
 		}
 	}
-	if checked > 0 && broken == 0 {
+	if checked > 0 && broken == 0 && misdirected == 0 {
 		out = append(out, diagnostic{levelOK, fmt.Sprintf("%d symlink(s) checked, all healthy", checked)})
 	}
 	return out

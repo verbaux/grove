@@ -547,3 +547,46 @@ func touch(t *testing.T, dir string, rel string) {
 		t.Fatal(err)
 	}
 }
+
+func TestRepairBrokenSymlinkFollowsLinkAsOSDoes(t *testing.T) {
+	for _, tc := range []struct {
+		name, dest, hop string // hop is the target of the intermediate link "x/hop"
+		repaired        bool
+	}{
+		// The path cleaned as text is missing, but the OS opens src/deps.
+		{name: "correct target", dest: "x/hop/../deps", hop: "src/sub"},
+		// The path cleaned as text is missing, but the OS opens other/nolex.
+		{name: "other existing target", dest: "x/hop/../../nolex", hop: "other/a/b"},
+		// The path cleaned as text is the link itself, but the OS finds nothing.
+		{name: "broken target", dest: "x/hop/../../deps", hop: "other/a/b", repaired: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := t.TempDir()
+			src, dst := filepath.Join(base, "src"), filepath.Join(base, "dst")
+			for _, dir := range []string{"src/deps", "src/sub", "other/a/b", "other/nolex", "dst/x"} {
+				if err := os.MkdirAll(filepath.Join(base, dir), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(filepath.Join(base, tc.hop), filepath.Join(dst, "x", "hop")); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(dst, "deps")
+			if err := os.Symlink(tc.dest, link); err != nil {
+				t.Fatal(err)
+			}
+
+			repaired, err := RepairBrokenSymlink(src, dst, "deps")
+			if err != nil || repaired != tc.repaired {
+				t.Fatalf("RepairBrokenSymlink = %v, %v; want %v", repaired, err, tc.repaired)
+			}
+			want := tc.dest
+			if tc.repaired {
+				want = filepath.Join(src, "deps")
+			}
+			if got, err := os.Readlink(link); err != nil || got != want {
+				t.Fatalf("link = %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}

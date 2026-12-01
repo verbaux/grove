@@ -176,15 +176,9 @@ func RepairBrokenSymlink(srcDir, dstDir, name string) (bool, error) {
 		return false, err
 	}
 
-	originalTarget, err := os.Readlink(dst)
-	if err != nil {
-		return false, err
-	}
-	resolvedTarget := originalTarget
-	if !filepath.IsAbs(resolvedTarget) {
-		resolvedTarget = filepath.Join(filepath.Dir(dst), resolvedTarget)
-	}
-	if _, err := os.Stat(resolvedTarget); err == nil {
+	// Stat dst itself. filepath.Join drops ".." before the OS can follow an
+	// intermediate symlink, so a joined target can name a different file.
+	if _, err := os.Stat(dst); err == nil {
 		return false, nil
 	} else if !os.IsNotExist(err) {
 		return false, err
@@ -209,11 +203,7 @@ func RepairBrokenSymlink(srcDir, dstDir, name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	currentResolved := currentTarget
-	if !filepath.IsAbs(currentResolved) {
-		currentResolved = filepath.Join(filepath.Dir(dst), currentResolved)
-	}
-	if _, err := os.Stat(currentResolved); err == nil {
+	if _, err := os.Stat(dst); err == nil {
 		return false, nil
 	} else if !os.IsNotExist(err) {
 		return false, err

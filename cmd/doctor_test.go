@@ -674,7 +674,7 @@ func TestDiagSymlinksBroken(t *testing.T) {
 	s := state.State{Worktrees: map[string]state.WorktreeEntry{
 		"a": {Path: wtDir, Branch: "a"},
 	}}
-	diags := diagSymlinks(cfg.Symlink, s)
+	diags := diagSymlinks(t.TempDir(), cfg.Symlink, s)
 	hasError := false
 	for _, d := range diags {
 		if d.Level == levelError {
@@ -833,7 +833,7 @@ func TestDiagSymlinksHealthy(t *testing.T) {
 	s := state.State{Worktrees: map[string]state.WorktreeEntry{
 		"a": {Path: wtDir, Branch: "a"},
 	}}
-	diags := diagSymlinks(cfg.Symlink, s)
+	diags := diagSymlinks(root, cfg.Symlink, s)
 	if len(diags) != 1 || diags[0].Level != levelOK {
 		t.Errorf("expected single ok, got %v", diags)
 	}
@@ -899,5 +899,198 @@ func TestDiagWorkspaceNodeModulesQuietOutsideWorkspace(t *testing.T) {
 	cfg := config.Config{Symlink: []string{"node_modules"}}
 	if diags := diagWorkspaceNodeModules(root, cfg); len(diags) != 0 {
 		t.Errorf("expected no warnings for a single package, got %+v", diags)
+	}
+}
+
+func TestDoctorChecksSymlinkDestination(t *testing.T) {
+	for _, tc := range []struct {
+		name                          string
+		wrong, detached, jsonOut, fix bool
+	}{
+		{name: "wrong text", wrong: true},
+		{name: "wrong json", wrong: true, jsonOut: true},
+		{name: "wrong fix text", wrong: true, fix: true},
+		{name: "wrong fix json", wrong: true, fix: true, jsonOut: true},
+		{name: "relative healthy"},
+		{name: "detached", wrong: true, detached: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := baseConfig()
+			cfg.Symlink = []string{"deps"}
+			root := setupIntegrationRepo(t, cfg)
+			expected := filepath.Join(root, "deps")
+			if err := os.Mkdir(expected, 0755); err != nil {
+				t.Fatal(err)
+			}
+			path := createManagedRemoveTestWorktree(t, root, "auth", "feature/auth", false)
+			link := filepath.Join(path, "deps")
+			target := t.TempDir()
+			if !tc.wrong {
+				var err error
+				if target, err = filepath.Rel(path, expected); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+			if tc.detached {
+				if err := state.Update(root, func(s *state.State) error {
+					entry := s.Worktrees["auth"]
+					entry.Detached = true
+					s.Worktrees["auth"] = entry
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			doctorJSON, doctorFixMode = tc.jsonOut, tc.fix
+			t.Cleanup(func() { doctorJSON, doctorFixMode = false, false })
+
+			out, err := captureStdout(t, func() error { return runDoctor(doctorCmd, nil) })
+			if err != nil {
+				t.Fatalf("runDoctor: %v\n%s", err, out)
+			}
+
+			message := fmt.Sprintf("misdirected symlink: %s → %s (expected %s)", link, target, expected)
+			wantWarning := tc.wrong && !tc.detached
+			if tc.jsonOut {
+				var result doctorJSONResult
+				if err := json.Unmarshal([]byte(out), &result); err != nil {
+					t.Fatalf("invalid JSON: %v\n%s", err, out)
+				}
+				found := false
+				for _, d := range result.Diagnostics {
+					found = found || (d.Level == levelWarn && d.Message == message)
+				}
+				if !result.OK || found != wantWarning || len(result.Fixes) != 0 {
+					t.Fatalf("unexpected result: %s", out)
+				}
+			} else {
+				if strings.Contains(out, "⚠ "+message) != wantWarning {
+					t.Fatalf("warning presence, want %v:\n%s", wantWarning, out)
+				}
+				if strings.Contains(out, "repair-symlink") {
+					t.Fatalf("unexpected repair:\n%s", out)
+				}
+			}
+			if strings.Contains(out, "all healthy") == wantWarning {
+				t.Fatalf("healthy summary, want %v:\n%s", !wantWarning, out)
+			}
+			if got, err := os.Readlink(link); err != nil || got != target {
+				t.Fatalf("link = %q, %v; want %q", got, err, target)
+			}
+		})
+	}
+}
+
+func TestSymlinkChecksFollowLinkAsOSDoes(t *testing.T) {
+	for _, tc := range []struct {
+		name, dest, hop string // hop is the target of the intermediate link "x/hop"
+		status          string
+		level           diagLevel
+		message         string
+	}{
+		// Cleaning the path as text gives <root>/deps, but the OS opens other/root/deps.
+		{name: "wrong target behind dotdot", dest: "hop/../../root/deps", hop: "other/a/b",
+			status: "1 misdirected", level: levelWarn, message: "misdirected symlink"},
+		// Cleaning the path as text gives a missing path, but the OS opens <root>/deps.
+		{name: "correct target behind dotdot", dest: "x/hop/../deps", hop: "root/sub",
+			status: "ok", level: levelOK, message: "all healthy"},
+		// Cleaning the path as text gives the path of the link itself.
+		{name: "joined path is the link", dest: "x/hop/../../deps", hop: "other/a/b",
+			status: "1 misdirected", level: levelWarn, message: "misdirected symlink"},
+		{name: "self loop", dest: "deps",
+			status: "1 broken", level: levelWarn, message: "cannot check symlink"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			root, wt := filepath.Join(base, "root"), filepath.Join(base, "wt")
+			for _, dir := range []string{"root/deps", "root/sub", "other/a/b", "other/root/deps", "other/deps", "wt/x"} {
+				if err := os.MkdirAll(filepath.Join(base, dir), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.hop != "" {
+				hop := filepath.Join(wt, "hop")
+				if strings.HasPrefix(tc.dest, "x/") {
+					hop = filepath.Join(wt, "x", "hop")
+				}
+				if err := os.Symlink(filepath.Join(base, tc.hop), hop); err != nil {
+					t.Fatal(err)
+				}
+			}
+			link := filepath.Join(wt, "deps")
+			if err := os.Symlink(tc.dest, link); err != nil {
+				t.Fatal(err)
+			}
+
+			status, mismatches := symlinkStatus(root, wt, []string{"deps"})
+			if status != tc.status {
+				t.Errorf("status = %q, want %q", status, tc.status)
+			}
+			diags := diagSymlinks(root, []string{"deps"}, state.State{Worktrees: map[string]state.WorktreeEntry{
+				"a": {Path: wt, Branch: "a"},
+			}})
+			if len(diags) != 1 || diags[0].Level != tc.level || !strings.Contains(diags[0].Message, tc.message) {
+				t.Fatalf("diagnostics = %+v, want one %s %q", diags, tc.level, tc.message)
+			}
+			if tc.status == "1 misdirected" {
+				actual := filepath.Join(base, "other", "root", "deps")
+				if tc.name == "joined path is the link" {
+					actual = filepath.Join(base, "other", "deps")
+				}
+				if len(mismatches) != 1 || mismatches[0].Actual != actual || !strings.Contains(diags[0].Message, "→ "+actual+" (") {
+					t.Fatalf("actual target missing: %+v, %+v", mismatches, diags)
+				}
+			}
+		})
+	}
+}
+
+func TestDoctorFixKeepsReachableLinkBehindDotdot(t *testing.T) {
+	root := setupIntegrationRepo(t, config.Config{Symlink: []string{"deps"}})
+	base := t.TempDir()
+	worktree := filepath.Join(base, "wt")
+	for _, dir := range []string{filepath.Join(root, "deps"), filepath.Join(base, "other", "a", "b"), filepath.Join(base, "other", "nolex"), filepath.Join(worktree, "x")} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(base, "other", "a", "b"), filepath.Join(worktree, "x", "hop")); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(worktree, "deps")
+	dest := "x/hop/../../nolex"
+	if err := os.Symlink(dest, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Save(root, state.State{Worktrees: map[string]state.WorktreeEntry{
+		"auth": {Branch: "feature/auth", Path: worktree, Created: time.Now()},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	doctorJSON, doctorFixMode = true, true
+	t.Cleanup(func() { doctorJSON, doctorFixMode = false, false })
+	out, err := captureStdout(t, func() error { return runDoctor(doctorCmd, nil) })
+	if err != nil {
+		t.Fatalf("runDoctor: %v\n%s", err, out)
+	}
+	var result doctorJSONResult
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if len(result.Fixes) != 0 || !strings.Contains(out, "misdirected symlink") {
+		t.Fatalf("expected a warning and no fixes: %s", out)
+	}
+	if got, err := os.Readlink(link); err != nil || got != dest {
+		t.Fatalf("link = %q, %v; want %q", got, err, dest)
 	}
 }

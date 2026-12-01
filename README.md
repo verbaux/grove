@@ -576,7 +576,7 @@ Checks:
 - no orphan worktrees (git knows about them, grove doesn't)
 - tracked paths match the path git reports (older versions could store a symlinked spelling, such as `/var` instead of `/private/var` on macOS)
 - tracked worktrees were created with the current `.groverc.json` setup
-- configured symlinks in each worktree point to real targets
+- configured symlinks in each worktree point to real targets. Outside detached worktrees, a link to an existing target other than the one in the main worktree is a warning
 - no port collisions in state
 - configured `symlink` and `copyDirs` paths still exist in the main repo (warn on stale entries)
 - detected project conventions (husky, package managers, direnv, mise, Python, Cargo, Gradle, …) suggest config additions

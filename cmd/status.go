@@ -255,18 +255,13 @@ func symlinkStatus(root, path string, symlinks []string) (string, []symlinkMisma
 			broken++
 			continue
 		}
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(link), target)
-		}
-		actual, err := os.Stat(target)
+		target, actual, err := statSymlink(link, target)
 		if err != nil {
 			broken++
 			continue
 		}
-		expected := filepath.Join(root, name)
-		want, err := os.Stat(expected)
-		if err != nil || !os.SameFile(actual, want) {
-			mismatches = append(mismatches, symlinkMismatch{Name: name, Actual: target, Expected: expected})
+		if mismatch := checkSymlinkDestination(root, name, target, actual); mismatch != nil {
+			mismatches = append(mismatches, *mismatch)
 		}
 	}
 
@@ -287,6 +282,43 @@ func symlinkStatus(root, path string, symlinks []string) (string, []symlinkMisma
 		return strings.Join(parts, ", "), mismatches
 	}
 	return "ok", nil
+}
+
+// statSymlink follows link as the OS does and returns the path to report. dest
+// is the text of the link. filepath.Join drops ".." before the OS can follow an
+// intermediate symlink, so the joined path can name a different file.
+func statSymlink(link, dest string) (string, os.FileInfo, error) {
+	target := dest
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(link), target)
+	}
+	joined, joinedErr := os.Stat(target)
+	actual, err := os.Stat(link)
+	if err != nil {
+		if joinedErr == nil {
+			target = dest
+		}
+		return target, nil, err
+	}
+	throughLink := strings.HasPrefix(target+string(filepath.Separator), filepath.Clean(link)+string(filepath.Separator))
+	if throughLink || joinedErr != nil || !os.SameFile(actual, joined) {
+		target, err = filepath.EvalSymlinks(link)
+		if err != nil {
+			return dest, nil, err
+		}
+	}
+	return target, actual, nil
+}
+
+// checkSymlinkDestination returns nil if actual and <root>/<name> are the same
+// file. An unreadable <root>/<name> counts as a mismatch.
+func checkSymlinkDestination(root, name, target string, actual os.FileInfo) *symlinkMismatch {
+	expected := filepath.Join(root, name)
+	want, err := os.Stat(expected)
+	if err == nil && os.SameFile(actual, want) {
+		return nil
+	}
+	return &symlinkMismatch{Name: name, Actual: target, Expected: expected}
 }
 
 func portStatus(port int, counts map[int]int) string {
