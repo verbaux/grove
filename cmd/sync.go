@@ -123,7 +123,7 @@ func runSync(cmd *cobra.Command, args []string) error {
 
 // syncFiles performs the file steps of a sync, or predicts them.
 type syncFiles interface {
-	CopyMissingEnvFiles(srcDir, dstDir string) ([]string, error)
+	CopyMissingEnvFiles(srcDir, dstDir string, filter files.EnvFilter) ([]string, error)
 	Symlink(srcDir, dstDir, name string) (bool, error)
 	Exists(path string) (bool, error)
 	CopyDir(src, dst string) (bool, error)
@@ -131,8 +131,8 @@ type syncFiles interface {
 
 type diskSyncFiles struct{}
 
-func (diskSyncFiles) CopyMissingEnvFiles(srcDir, dstDir string) ([]string, error) {
-	return files.CopyMissingEnvFiles(srcDir, dstDir)
+func (diskSyncFiles) CopyMissingEnvFiles(srcDir, dstDir string, filter files.EnvFilter) ([]string, error) {
+	return files.CopyMissingEnvFiles(srcDir, dstDir, filter)
 }
 
 func (diskSyncFiles) Symlink(srcDir, dstDir, name string) (bool, error) {
@@ -184,7 +184,7 @@ func applySyncFiles(root string, cfg config.Config, alias string, entry state.Wo
 	run.result.dir = run.dir
 	run.skipUnexpanded(symlinks.Warnings, copyDirs.Warnings, quiet)
 
-	copiedEnv, err := ops.CopyMissingEnvFiles(root, run.dir)
+	copiedEnv, err := ops.CopyMissingEnvFiles(root, run.dir, envFilter(cfg))
 	if err != nil {
 		return run.result, run.conflicts, err
 	}

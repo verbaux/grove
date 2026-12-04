@@ -197,6 +197,10 @@ type Config struct {
 	// Hooks run before and after create, review, and remove. They run in
 	// addition to the afterCreate, beforeRemove, and similar keys above.
 	Hooks *Hooks `json:"hooks,omitempty"`
+	// EnvInclude and EnvExclude adjust the .env* walk. validateEnvPatterns
+	// describes the pattern syntax.
+	EnvInclude []string `json:"envInclude,omitempty"`
+	EnvExclude []string `json:"envExclude,omitempty"`
 }
 
 // PathExpansionWarningReason describes why a configured path was skipped.
@@ -329,6 +333,10 @@ type setupFingerprint struct {
 	// Ports is omitted when empty so configs without extra ports keep their hash.
 	Ports map[string][]string `json:"ports,omitempty"`
 	Hooks *Hooks              `json:"hooks,omitempty"`
+	// EnvInclude and EnvExclude are omitted when empty, so configs without
+	// them keep their hash.
+	EnvInclude []string `json:"envInclude,omitempty"`
+	EnvExclude []string `json:"envExclude,omitempty"`
 }
 
 // DefaultPortMin, DefaultPortMax — fallback range when cfg.PortRange is nil.
@@ -379,6 +387,8 @@ func SetupHash(c Config) (string, error) {
 		PortMax:              maxPort,
 		Ports:                normalizedPorts(c.Ports),
 		Hooks:                normalizedHooks(c.Hooks),
+		EnvInclude:           c.EnvInclude,
+		EnvExclude:           c.EnvExclude,
 	}
 	data, err := json.Marshal(fp)
 	if err != nil {
@@ -450,6 +460,9 @@ func Load(dir string) (Config, error) {
 		return Config{}, err
 	}
 	if err := cfg.validatePorts(); err != nil {
+		return Config{}, err
+	}
+	if err := cfg.validateEnvPatterns(); err != nil {
 		return Config{}, err
 	}
 

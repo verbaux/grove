@@ -24,6 +24,8 @@ Config fields:
 | `symlink` | Root-relative file/dir paths or Go glob patterns to symlink from main (e.g. `node_modules`, `.husky/_`). Never `node_modules` in a JS workspace: workspace packages would resolve to main |
 | `copyDirs` | Root-relative file/dir paths or Go glob patterns to copy as build cache (e.g. `.next`, `packages/*/dist`) |
 | `copyDirsOnDetach` | Whether detached creates copy `copyDirs` (default `true`; set `false` when cached artifacts may be incompatible) |
+| `envInclude` | Glob patterns for files copied in addition to `.env*` (e.g. `.dev.vars`, `config/master.key`). Relative to the `.groverc.json` directory; a pattern without `/` matches a name at any depth; no `**` |
+| `envExclude` | Glob patterns for files or directories left out of the `.env*` copy (e.g. `.env.production`, `fixtures`). Wins over `envInclude`; files already in worktrees stay |
 | `afterCreate` | Hook command — string OR array (fail-fast sequential) |
 | `afterDetachedCreate` | Hook run before `afterCreate` when `--detach` is passed (string OR array) |
 | `hooks` | `before`/`after` commands for `create`, `review`, `remove` (string or array; any command can be `{"run": ..., "dir": "packages/api"}` to run in a subdirectory), run alongside the keys below. Commands get `$GROVE_EVENT`; review runs also get `$GROVE_PR`. A failing `before` hook stops the command before any change; a failing `after.create` rolls back the worktree, a failing `after.review` keeps it. Sync and orphan cleanup run none |

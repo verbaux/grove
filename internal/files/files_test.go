@@ -19,7 +19,7 @@ func TestFindEnvFiles(t *testing.T) {
 	touch(t, dir, "node_modules/some-pkg/.env") // should be skipped
 	touch(t, dir, ".git/config")                // should be skipped
 
-	found, err := FindEnvFiles(dir)
+	found, err := FindEnvFiles(dir, EnvFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestFindEnvFilesRootNamedLikeSkippedDir(t *testing.T) {
 	touch(t, dir, ".env")
 	touch(t, dir, "build/.env.ignored")
 
-	found, err := FindEnvFiles(dir)
+	found, err := FindEnvFiles(dir, EnvFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestFindEnvFilesSkipsNestedWorktrees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	found, err := FindEnvFiles(dir)
+	found, err := FindEnvFiles(dir, EnvFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestCopyEnvFiles(t *testing.T) {
 	touch(t, src, ".env.local")
 	touch(t, src, "packages/api/.env")
 
-	copied, err := CopyEnvFiles(src, dst)
+	copied, err := CopyEnvFiles(src, dst, EnvFilter{})
 	if err != nil {
 		t.Fatal("CopyEnvFiles failed:", err)
 	}
@@ -128,7 +128,7 @@ func TestCopyMissingEnvFilesDoesNotOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	copied, err := CopyMissingEnvFiles(src, dst)
+	copied, err := CopyMissingEnvFiles(src, dst, EnvFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func TestCopyPreservesFileMode(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(envDst, ".env"), nil, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CopyEnvFiles(src, envDst); err != nil {
+	if _, err := CopyEnvFiles(src, envDst, EnvFilter{}); err != nil {
 		t.Fatal(err)
 	}
 	dirDst := filepath.Join(t.TempDir(), "copied")

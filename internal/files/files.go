@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -40,45 +41,141 @@ var skipDirs = map[string]bool{
 	"build":        true,
 }
 
-// FindEnvFiles walks srcDir recursively and returns all .env* file paths.
-// Paths are relative to srcDir, so they can be replicated in the destination.
-func FindEnvFiles(srcDir string) ([]string, error) {
-	var found []string
-
-	err := filepath.WalkDir(srcDir, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-
-		// Skip blacklisted directories entirely — don't recurse into them.
-		if d.IsDir() && path != srcDir && skipDirs[d.Name()] {
-			return filepath.SkipDir
-		}
-		// Other worktrees can live under the project when worktreeDir points
-		// inside it; their .env files belong to them, not to the source.
-		if d.IsDir() && path != srcDir && isLinkedWorktree(path) {
-			return filepath.SkipDir
-		}
-
-		if !d.IsDir() && isEnvFile(d.Name()) {
-			// Store relative path so we can recreate the same structure in the destination.
-			rel, err := filepath.Rel(srcDir, path)
-			if err != nil {
-				return err
-			}
-			found = append(found, rel)
-		}
-
-		return nil
-	})
-
-	return found, err
+// EnvFilter changes which files the .env* walk selects. Patterns use path.Match
+// syntax on slash-separated paths relative to the walk root. A pattern without
+// a slash matches a file or directory name at any depth.
+type EnvFilter struct {
+	// Include selects files in addition to .env* files. It cannot reach into
+	// the directories in skipDirs or into nested linked worktrees.
+	Include []string
+	// Exclude removes matching files and stops the walk at matching
+	// directories. It wins over Include.
+	Exclude []string
 }
 
-// CopyEnvFiles copies all .env* files from srcDir to dstDir,
+// envWalk records which filter patterns selected or removed something.
+type envWalk struct {
+	found       []string
+	usedInclude map[string]bool
+	usedExclude map[string]bool
+	filter      EnvFilter
+	srcDir      string
+}
+
+// FindEnvFiles walks srcDir recursively and returns all .env* file paths and
+// the files that filter includes, minus the paths that filter excludes.
+// Paths are relative to srcDir, so they can be replicated in the destination.
+func FindEnvFiles(srcDir string, filter EnvFilter) ([]string, error) {
+	w, err := walkEnvFiles(srcDir, filter)
+	return w.found, err
+}
+
+// UnusedEnvPatterns returns the include patterns that select no file in srcDir
+// and the exclude patterns that match nothing there.
+func UnusedEnvPatterns(srcDir string, filter EnvFilter) (include, exclude []string, err error) {
+	w, err := walkEnvFiles(srcDir, filter)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, pattern := range filter.Include {
+		if !w.usedInclude[pattern] {
+			include = append(include, pattern)
+		}
+	}
+	for _, pattern := range filter.Exclude {
+		if !w.usedExclude[pattern] {
+			exclude = append(exclude, pattern)
+		}
+	}
+	return include, exclude, nil
+}
+
+func walkEnvFiles(srcDir string, filter EnvFilter) (*envWalk, error) {
+	w := &envWalk{
+		usedInclude: map[string]bool{},
+		usedExclude: map[string]bool{},
+		filter:      filter,
+		srcDir:      srcDir,
+	}
+	err := filepath.WalkDir(srcDir, w.visit)
+	return w, err
+}
+
+func (w *envWalk) visit(full string, d os.DirEntry, err error) error {
+	if err != nil {
+		return err
+	}
+	if full == w.srcDir {
+		return nil
+	}
+
+	// Store relative path so we can recreate the same structure in the destination.
+	rel, err := filepath.Rel(w.srcDir, full)
+	if err != nil {
+		return err
+	}
+	// Match exclude patterns before the built-in skips, so that an exclude
+	// naming a skipped directory, such as node_modules, counts as used.
+	excluded, err := markMatches(w.filter.Exclude, rel, w.usedExclude)
+	if err != nil {
+		return err
+	}
+
+	// Skip blacklisted directories entirely — don't recurse into them.
+	if d.IsDir() && skipDirs[d.Name()] {
+		return filepath.SkipDir
+	}
+	// Other worktrees can live under the project when worktreeDir points
+	// inside it; their .env files belong to them, not to the source.
+	if d.IsDir() && isLinkedWorktree(full) {
+		return filepath.SkipDir
+	}
+
+	if excluded {
+		if d.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	}
+	if d.IsDir() {
+		return nil
+	}
+	included, err := markMatches(w.filter.Include, rel, w.usedInclude)
+	if err != nil {
+		return err
+	}
+	if included || isEnvFile(d.Name()) {
+		w.found = append(w.found, rel)
+	}
+	return nil
+}
+
+// markMatches reports whether any pattern matches rel and sets used[pattern]
+// for each pattern that does.
+func markMatches(patterns []string, rel string, used map[string]bool) (bool, error) {
+	slashed := filepath.ToSlash(rel)
+	matched := false
+	for _, pattern := range patterns {
+		target := slashed
+		if !strings.Contains(pattern, "/") {
+			target = path.Base(slashed)
+		}
+		ok, err := path.Match(pattern, target)
+		if err != nil {
+			return false, fmt.Errorf("invalid .env pattern %q: %w", pattern, err)
+		}
+		if ok {
+			used[pattern] = true
+			matched = true
+		}
+	}
+	return matched, nil
+}
+
+// CopyEnvFiles copies the files FindEnvFiles selects from srcDir to dstDir,
 // preserving the directory structure.
-func CopyEnvFiles(srcDir, dstDir string) ([]string, error) {
-	files, err := FindEnvFiles(srcDir)
+func CopyEnvFiles(srcDir, dstDir string, filter EnvFilter) ([]string, error) {
+	files, err := FindEnvFiles(srcDir, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -97,15 +194,15 @@ func CopyEnvFiles(srcDir, dstDir string) ([]string, error) {
 	return copied, nil
 }
 
-// CopyMissingEnvFiles copies .env* files that do not already exist in dstDir.
-// Existing destination files are left untouched.
-func CopyMissingEnvFiles(srcDir, dstDir string) ([]string, error) {
-	return missingEnvFiles(diskView{}, srcDir, dstDir, copyFile)
+// CopyMissingEnvFiles copies the files FindEnvFiles selects that do not
+// already exist in dstDir. Existing destination files are left untouched.
+func CopyMissingEnvFiles(srcDir, dstDir string, filter EnvFilter) ([]string, error) {
+	return missingEnvFiles(diskView{}, srcDir, dstDir, filter, copyFile)
 }
 
-// missingEnvFiles calls copyEnv for each .env* file that v lacks in dstDir.
-func missingEnvFiles(v view, srcDir, dstDir string, copyEnv func(src, dst string) error) ([]string, error) {
-	files, err := FindEnvFiles(srcDir)
+// missingEnvFiles calls copyEnv for each selected file that v lacks in dstDir.
+func missingEnvFiles(v view, srcDir, dstDir string, filter EnvFilter, copyEnv func(src, dst string) error) ([]string, error) {
+	files, err := FindEnvFiles(srcDir, filter)
 	if err != nil {
 		return nil, err
 	}

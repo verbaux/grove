@@ -263,8 +263,8 @@ func (p *Preview) copyFile(src, dst string) error {
 }
 
 // CopyMissingEnvFiles returns the files CopyMissingEnvFiles would copy.
-func (p *Preview) CopyMissingEnvFiles(srcDir, dstDir string) ([]string, error) {
-	return missingEnvFiles(p, srcDir, dstDir, p.copyFile)
+func (p *Preview) CopyMissingEnvFiles(srcDir, dstDir string, filter EnvFilter) ([]string, error) {
+	return missingEnvFiles(p, srcDir, dstDir, filter, p.copyFile)
 }
 
 // Symlink reports whether Symlink would create a link.

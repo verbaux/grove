@@ -58,6 +58,16 @@
       "default": true,
       "description": "Whether detached worktrees copy configured copyDirs during create and sync. Set false to avoid reusing build artifacts from the main worktree when dependencies diverge."
     },
+    "envInclude": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Glob patterns for files to copy in addition to .env* files (e.g. .dev.vars, config/master.key). Patterns use Go path.Match syntax with forward slashes, relative to the directory of .groverc.json. A pattern without / matches a name at any depth; ** is not supported. Only files are selected: a pattern that matches a directory copies nothing from it. The walk never enters node_modules, .git, dist, .next, build, or nested worktrees."
+    },
+    "envExclude": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Glob patterns for files and directories to leave out of the .env* copy (e.g. .env.production, apps/legacy). Same syntax as envInclude. A matching directory is skipped entirely, and exclude wins over envInclude. Files already copied into existing worktrees stay."
+    },
     "afterCreate": {
       "$ref": "#/definitions/command",
       "description": "Shell command(s) to run after worktree setup. $GROVE_PORT, $GROVE_ALIAS, $GROVE_BRANCH, $GROVE_PATH are available."

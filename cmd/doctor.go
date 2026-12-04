@@ -189,6 +189,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 	diags = append(diags, diagMissingPorts(cfg, s)...)
 	diags = append(diags, diagParallelEdits(root, cfg, s)...)
 	diags = append(diags, pathDiags...)
+	diags = append(diags, diagEnvPatterns(root, cfg)...)
 	diags = append(diags, diagWorkspaceNodeModules(root, cfg)...)
 	diags = append(diags, diagSuggestions(root, cfg)...)
 	diags = append(diags, diagGhCLI())
@@ -622,6 +623,26 @@ func expandDoctorPaths(root string, cfg config.Config) ([]string, []diagnostic) 
 		appendWarnings("copyDir", copyDirs.Warnings)
 	}
 	return symlinkPaths, out
+}
+
+// diagEnvPatterns warns about envInclude patterns that select no file and
+// envExclude patterns that match nothing in the main repo.
+func diagEnvPatterns(root string, cfg config.Config) []diagnostic {
+	if len(cfg.EnvInclude) == 0 && len(cfg.EnvExclude) == 0 {
+		return nil
+	}
+	include, exclude, err := files.UnusedEnvPatterns(root, envFilter(cfg))
+	if err != nil {
+		return []diagnostic{{levelError, fmt.Sprintf("cannot check envInclude and envExclude: %v", err)}}
+	}
+	var out []diagnostic
+	for _, pattern := range include {
+		out = append(out, diagnostic{levelWarn, fmt.Sprintf("envInclude pattern %q selects no file in main repo", pattern)})
+	}
+	for _, pattern := range exclude {
+		out = append(out, diagnostic{levelWarn, fmt.Sprintf("envExclude pattern %q matches nothing in main repo", pattern)})
+	}
+	return out
 }
 
 // diagWorkspaceNodeModules warns about node_modules symlink entries in a JS

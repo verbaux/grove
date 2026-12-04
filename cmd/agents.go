@@ -5,7 +5,7 @@ const groveAgentsSection = `## Grove — Git Worktree Manager
 This project uses [Grove](https://github.com/verbaux/grove) to manage git worktrees.
 Use Grove commands instead of raw ` + "`git worktree`" + ` commands.
 
-Config lives in ` + "`.groverc.json`" + `: ` + "`worktreeDir`" + `, ` + "`prefix`" + `, ` + "`symlink`" + ` (shared from main), ` + "`copyDirs`" + ` (copied build cache), ` + "`afterCreate`" + ` / ` + "`afterDetachedCreate`" + ` / ` + "`beforeRemove`" + ` / ` + "`afterRemove`" + ` (hooks), ` + "`portRange`" + `.
+Config lives in ` + "`.groverc.json`" + `: ` + "`worktreeDir`" + `, ` + "`prefix`" + `, ` + "`symlink`" + ` (shared from main), ` + "`copyDirs`" + ` (copied build cache), ` + "`envInclude`" + ` / ` + "`envExclude`" + ` (extra or skipped files in the ` + "`.env*`" + ` copy), ` + "`afterCreate`" + ` / ` + "`afterDetachedCreate`" + ` / ` + "`beforeRemove`" + ` / ` + "`afterRemove`" + ` (hooks), ` + "`portRange`" + `.
 Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 
 ### Commands

@@ -237,7 +237,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		setupErr = err
 		return result, setupErr
 	}
-	copied, err := files.CopyEnvFiles(root, setupDir)
+	copied, err := files.CopyEnvFiles(root, setupDir, envFilter(cfg))
 	if err != nil {
 		setupErr = err
 		return result, setupErr

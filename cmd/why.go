@@ -70,6 +70,12 @@ type whyHooks struct {
 	AfterRemove         []string `json:"afterRemove"`
 }
 
+// whyEnvFiles holds the envInclude and envExclude patterns.
+type whyEnvFiles struct {
+	Include []string `json:"include,omitempty"`
+	Exclude []string `json:"exclude,omitempty"`
+}
+
 type whyResult struct {
 	Alias        string    `json:"alias"`
 	Branch       string    `json:"branch"`
@@ -90,6 +96,8 @@ type whyResult struct {
 	// commands the hooks block configures. It is omitted when none are set.
 	EventHooks   map[string][]string `json:"eventHooks,omitempty"`
 	ConfigStatus string              `json:"configStatus"`
+	// EnvFiles is nil when neither envInclude nor envExclude is set.
+	EnvFiles *whyEnvFiles `json:"envFiles,omitempty"`
 }
 
 func runWhy(cmd *cobra.Command, args []string) error {
@@ -177,6 +185,10 @@ func buildWhy(root string, cfg config.Config, alias string, entry state.Worktree
 			eventHooks[key] = commands.Strings()
 		}
 	}
+	var envFiles *whyEnvFiles
+	if len(cfg.EnvInclude) > 0 || len(cfg.EnvExclude) > 0 {
+		envFiles = &whyEnvFiles{Include: cfg.EnvInclude, Exclude: cfg.EnvExclude}
+	}
 	return whyResult{
 		Alias:        alias,
 		Branch:       entry.Branch,
@@ -192,6 +204,7 @@ func buildWhy(root string, cfg config.Config, alias string, entry state.Worktree
 		Env:          groveEnv(cfg, alias, entry.Branch, entry.Path, entry.Port, entry.Ports),
 		Symlinks:     symlinks,
 		CopyDirs:     copyDirs,
+		EnvFiles:     envFiles,
 		Hooks:        hooks,
 		EventHooks:   eventHooks,
 		ConfigStatus: configStatus(entry.ConfigHash, currentHash),
@@ -256,6 +269,10 @@ func printWhy(r whyResult, cfg config.Config) {
 	}
 	printWhyList("Symlinks", r.Symlinks, whySymlinkNone(r.Detached))
 	printWhyList("Copied", r.CopyDirs, "none configured")
+	if r.EnvFiles != nil {
+		printWhyList("envInclude", r.EnvFiles.Include, "")
+		printWhyList("envExclude", r.EnvFiles.Exclude, "")
+	}
 	printWhyList("afterDetachedCreate", r.Hooks.AfterDetachedCreate, "")
 	printWhyList("afterCreate", r.Hooks.AfterCreate, "none")
 	printWhyList("beforeRemove", r.Hooks.BeforeRemove, "none")

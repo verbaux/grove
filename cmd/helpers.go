@@ -68,6 +68,11 @@ func requireProjectDir(worktreePath, dir string) error {
 // setEnvVars is files.SetEnvVars; tests replace it to force a failure.
 var setEnvVars = files.SetEnvVars
 
+// envFilter returns the envInclude and envExclude patterns of cfg.
+func envFilter(cfg config.Config) files.EnvFilter {
+	return files.EnvFilter{Include: cfg.EnvInclude, Exclude: cfg.EnvExclude}
+}
+
 // portEnvValues maps each variable named in cfg.PortEnv to the port and each
 // variable listed under a name in cfg.Ports to that named port. A named port
 // missing from named, such as one added to the config after the worktree was

@@ -241,7 +241,7 @@ auth  feature/auth
   State:   created 2026-12-04T10:00:00Z
 ```
 
-The port line says whether the saved port is the hash of the alias, a different port (the hash port was probably taken), or outside the current `portRange`. `Config` shows `ok`, `drift` when the `.groverc.json` setup changed since the worktree was created, or `unknown` when the worktree was created before Grove recorded the setup hash.
+The port line says whether the saved port is the hash of the alias, a different port (the hash port was probably taken), or outside the current `portRange`. When `envInclude` or `envExclude` is set, `grove why` lists the patterns after `Copied`, and `--json` adds them as `envFiles` with `include` and `exclude`. `Config` shows `ok`, `drift` when the `.groverc.json` setup changed since the worktree was created, or `unknown` when the worktree was created before Grove recorded the setup hash.
 
 ### `grove ps`
 
@@ -849,6 +849,8 @@ Project config, lives in the repo root.
 | `symlink`             | `[]`               | File/directory paths or glob patterns to symlink from the main worktree |
 | `copyDirs`            | `[]`               | File/directory paths or glob patterns to copy for a warm start |
 | `copyDirsOnDetach`    | `true`             | Copy `copyDirs` during `grove create --detach`; set `false` for a clean dependency boundary |
+| `envInclude`          | `[]`               | Glob patterns for files to copy in addition to `.env*` files (see How `.env` copying works) |
+| `envExclude`          | `[]`               | Glob patterns for files and directories to leave out of the `.env*` copy (see How `.env` copying works) |
 | `afterCreate`         | `""`               | Shell command(s) to run after setup — string, object with `run` and `dir`, or an array (see below) |
 | `afterDetachedCreate` | `""`               | Shell command(s) to run before `afterCreate` when `--detach` is passed (string or array) |
 | `hooks`               | none               | Commands that run before and after `create`, `review`, and `remove` (see Event hooks) |
@@ -865,7 +867,7 @@ Project config, lives in the repo root.
 Worktree path formula: `worktreeDir` + `prefix` + `-` + alias
 Example: `../` + `myapp` + `-` + `auth` → `../myapp-auth`
 
-`.env*` files are always found and copied automatically — no config needed.
+`.env*` files are always found and copied automatically — no config needed. `envInclude` and `envExclude` adjust which files are copied.
 
 `symlink` and `copyDirs` entries use Go glob syntax relative to the project root. `*`, `?`, and character classes such as `[ab]` are supported; recursive `**` is not. Absolute patterns and patterns containing `..` do not match. Escape metacharacters to address a literal name that contains them—for example, write `"app\\[dev\\]"` for the directory `app[dev]`. Matches are deduplicated and sorted. Glob patterns that match nothing, and files matched by a glob, are skipped with a warning. Existing literal file entries remain supported. The patterns themselves remain unchanged when Grove saves the config.
 
@@ -900,6 +902,28 @@ Skips: `node_modules/`, `.git/`, `dist/`, `.next/`, `build/`
 Directory structure is preserved. If you have `apps/api/.env.local`, the copy lands at `<worktree>/apps/api/.env.local`.
 
 Copies keep the source file permissions (a `0600` `.env` stays `0600`). Other git worktrees nested under the project (when `worktreeDir` points inside it) are skipped.
+
+### Include and exclude files
+
+To copy other local files, such as `.dev.vars` or `config/master.key`, list them in `envInclude`. To leave files or whole directories out, list them in `envExclude`:
+
+```json
+{
+  "envInclude": [".dev.vars", "config/master.key"],
+  "envExclude": [".env.production", "apps/legacy", "fixtures"]
+}
+```
+
+- Patterns use Go `path.Match` syntax with forward slashes: `*`, `?`, and character classes such as `[ab]`. Recursive `**` is not supported.
+- Patterns are relative to the directory of `.groverc.json`.
+- A pattern without `/` matches a file or directory name at any depth. A pattern with `/` matches the whole relative path, so `apps/*/.env` matches only one level of `apps`.
+- `envExclude` wins over `envInclude`. When `envExclude` matches a directory, Grove skips that directory entirely.
+- The skipped directories listed above and nested worktrees stay skipped, whatever the patterns say.
+- `portEnv` and `ports` rewrite their variables in included files too.
+
+`grove create`, `grove review`, `grove sync`, and `grove sync --dry-run` use the same rules. `grove sync` copies newly included files that the worktree lacks. Grove never deletes a file, so files copied before you excluded them stay in existing worktrees.
+
+`grove doctor` warns about an `envInclude` pattern that selects no file and an `envExclude` pattern that matches nothing in the main checkout. `.groverc.json` fails to load when a pattern is empty, absolute, contains `..` or `**`, is not in clean form (such as `./x` or `apps/`), or is malformed. A non-empty `envInclude` or `envExclude` is part of the setup hash, so existing worktrees show config drift until you run `grove sync`.
 
 ### Config in a subdirectory
 

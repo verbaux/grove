@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/verbaux/grove/internal/config"
@@ -121,6 +122,9 @@ func TestWhyJSONForManagedWorktree(t *testing.T) {
 
 	if got.EventHooks != nil {
 		t.Fatalf("eventHooks = %v, want omitted when the hooks block is not configured", got.EventHooks)
+	}
+	if strings.Contains(out, `"envFiles"`) {
+		t.Fatalf("envFiles must be omitted when envInclude and envExclude are not set:\n%s", out)
 	}
 
 	after, err := os.ReadFile(filepath.Join(dir, ".grove", "state.json"))
