@@ -97,6 +97,7 @@ grove list --plain    # aliases only
 grove status          # daily read-only overview: dirty, drift, stale paths, symlinks, ports, orphans, freshness, notes
 grove status <name>   # inspect one managed worktree by alias, branch, path, or list index
 grove status --json   # machine-readable summary and rows
+grove status --check-overlap  # print only files that several worktrees changed; exit 1 if any (for hooks)
 ```
 
 Port collision checks and the orphan count cover the whole project even when you select one worktree. Status checks where configured symlinks point. Read the actual and expected paths below the table or in the JSON field `symlinkMismatches`.
@@ -173,7 +174,7 @@ grove detach --copy   # copy all symlink targets before removing
 ### Doctor
 
 ```sh
-grove doctor          # validates config, config drift, worktree paths, orphans, symlinks, port collisions, gh CLI
+grove doctor          # validates config, config drift, worktree paths, orphans, symlinks, port collisions, parallel edits, gh CLI
 grove doctor --json   # machine-readable diagnostics
 grove doctor --fix    # repair safe, unambiguous issues, then diagnose again
 ```

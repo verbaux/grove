@@ -174,6 +174,7 @@ Checks:
 - port assignment collisions
 - orphan worktree count
 - branch freshness against `baseBranch` from `.groverc.json`, or the local default branch when it is unset
+- parallel edits: files that two or more worktrees changed relative to the base branch, including uncommitted and untracked files. Detached worktrees and paths that Grove creates from `symlink` and `copyDirs` are skipped. JSON lists them in `parallelEdits`, which is omitted when there are none. `grove doctor` reports the same overlaps as warnings
 - detached mode
 
 ```sh
@@ -185,6 +186,12 @@ grove status auth
 
 # Machine-readable summary and rows
 grove status --json
+
+# For hooks: print only parallel edits (nothing when there are none)
+# and exit non-zero if any exist, or if the check cannot run
+# (for example, the base branch is unknown). With --json, it prints
+# the full status JSON.
+grove status --check-overlap
 ```
 
 ```

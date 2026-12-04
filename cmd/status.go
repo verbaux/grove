@@ -18,9 +18,11 @@ import (
 func init() {
 	rootCmd.AddCommand(statusCmd)
 	statusCmd.Flags().BoolVar(&statusJSON, "json", false, "Output status as JSON")
+	statusCmd.Flags().BoolVar(&statusCheckOverlap, "check-overlap", false, "Print only parallel edits and exit non-zero when worktrees change the same files")
 }
 
 var statusJSON bool
+var statusCheckOverlap bool
 
 var statusCmd = &cobra.Command{
 	Use:               "status [name-or-number]",
@@ -35,7 +37,13 @@ Port collision checks and the orphan count still use the whole project.
 Includes dirty state, stale state paths, config drift, symlink health,
 port assignment issues, orphan count, branch freshness against baseBranch from
 .groverc.json (the local default branch when it is unset), detached mode, and
-local worktree notes.`,
+local worktree notes. It also reports files that two or more worktrees changed
+relative to the base branch, including uncommitted and untracked files.
+
+With --check-overlap, status prints only those parallel edits (nothing when
+there are none) and exits non-zero if any exist, so a hook can run it. It also
+exits non-zero when the check cannot run, such as when the base branch is
+unknown. With --json it prints the full status JSON instead.`,
 	RunE: runStatus,
 }
 
@@ -76,6 +84,11 @@ type statusJSONResult struct {
 	Summary   statusSummary    `json:"summary"`
 	Worktrees []statusRow      `json:"worktrees"`
 	Orphans   []orphanWorktree `json:"orphans"`
+	// ParallelEdits is omitted when no file is changed in more than one worktree.
+	ParallelEdits []parallelEdit `json:"parallelEdits,omitempty"`
+	// overlapSkipped lists parallel-edit checks that could not run. Only
+	// --check-overlap reports them.
+	overlapSkipped []string
 }
 
 func runStatus(cmd *cobra.Command, args []string) error {
@@ -115,10 +128,24 @@ func runStatus(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if statusJSON {
-		return printJSON(result)
+	if statusCheckOverlap {
+		if !statusJSON {
+			printParallelEdits(result.ParallelEdits)
+		}
+	} else if !statusJSON {
+		printStatus(result)
 	}
-	printStatus(result)
+	if statusJSON {
+		if err := printJSON(result); err != nil {
+			return err
+		}
+	}
+	if statusCheckOverlap && len(result.ParallelEdits) > 0 {
+		return errors.New("parallel edits found")
+	}
+	if statusCheckOverlap && len(result.overlapSkipped) > 0 {
+		return overlapSkippedError(result.overlapSkipped)
+	}
 	return nil
 }
 
@@ -195,6 +222,10 @@ func buildStatus(root string, cfg config.Config, s state.State, selected string)
 			result.Summary.PortCollisions++
 		}
 		result.Worktrees = append(result.Worktrees, row)
+	}
+	result.ParallelEdits, result.overlapSkipped, err = findParallelEdits(root, cfg, s, selected)
+	if err != nil {
+		return statusJSONResult{}, err
 	}
 
 	return result, nil
@@ -386,6 +417,17 @@ func printStatus(result statusJSONResult) {
 	if len(details) > 0 {
 		fmt.Println("Misdirected symlinks:")
 		fmt.Println(strings.Join(details, "\n"))
+	}
+	printParallelEdits(result.ParallelEdits)
+}
+
+func printParallelEdits(edits []parallelEdit) {
+	if len(edits) == 0 {
+		return
+	}
+	fmt.Println("Parallel edits:")
+	for _, edit := range edits {
+		fmt.Println("  " + parallelEditMessage(edit))
 	}
 }
 

@@ -8,6 +8,7 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Recently shipped
 
+- **Parallel-edit warning.** `grove status` and `grove doctor` report files that two or more worktrees changed relative to the base branch, including uncommitted and untracked files. `grove status --check-overlap` prints only the overlaps and exits non-zero, so a hook can run it. `status --json` adds `parallelEdits`.
 - **`grove why <name>`.** Read-only explanation of how a managed worktree's path, port, env vars, symlinks, copied directories, and hooks were derived. Supports `--json`.
 - **Port in `.env` and Compose isolation.** `portEnv` in `.groverc.json` sets variables such as `PORT` to the assigned port in copied `.env*` files. With `composeProject`, hooks and `grove exec` get `COMPOSE_PROJECT_NAME=<prefix>-<alias>`, so Compose stacks of different worktrees stay apart.
 
@@ -58,7 +59,6 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Later
 
-- **Parallel-edit warning.** Warn in `grove status` and `grove doctor` when two worktrees change the same files relative to the base branch.
 - **Worktree limit.** A `maxWorktrees` setting that makes `grove create` and `grove review` stop at a set number of managed worktrees, so an agent cannot create them without bound.
 - **Event hooks.** A `hooks` block in `.groverc.json` with `before` and `after` maps for `create`, `review`, and `remove`, such as `{"hooks": {"after": {"review": ["..."]}}}`. A `before` failure stops the command before any change. Review hooks receive `GROVE_PR`; every hook receives `GROVE_EVENT`. The existing `afterCreate`, `afterDetachedCreate`, `beforeRemove`, and `afterRemove` keys keep working. `grove review` runs `after.create` first, then `after.review`.
 - **Non-interactive audit.** Check that every command has `--json` and never prompts when there is no terminal.

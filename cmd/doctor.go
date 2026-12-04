@@ -178,6 +178,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 	diags = append(diags, diagConfigDrift(cfg, s)...)
 	diags = append(diags, diagSymlinks(root, symlinkPaths, s)...)
 	diags = append(diags, diagPortCollisions(s)...)
+	diags = append(diags, diagParallelEdits(root, cfg, s)...)
 	diags = append(diags, pathDiags...)
 	diags = append(diags, diagWorkspaceNodeModules(root, cfg)...)
 	diags = append(diags, diagSuggestions(root, cfg)...)
@@ -513,6 +514,18 @@ func diagSymlinks(root string, symlinks []string, s state.State) []diagnostic {
 	}
 	if checked > 0 && broken == 0 && misdirected == 0 {
 		out = append(out, diagnostic{levelOK, fmt.Sprintf("%d symlink(s) checked, all healthy", checked)})
+	}
+	return out
+}
+
+func diagParallelEdits(root string, cfg config.Config, s state.State) []diagnostic {
+	var out []diagnostic
+	edits, _, err := findParallelEdits(root, cfg, s, "")
+	if err != nil {
+		return []diagnostic{{levelWarn, fmt.Sprintf("cannot check parallel edits: %v", err)}}
+	}
+	for _, edit := range edits {
+		out = append(out, diagnostic{levelWarn, "parallel edits: " + parallelEditMessage(edit)})
 	}
 	return out
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -29,6 +30,13 @@ func run(args ...string) (string, error) {
 
 // runStdout keeps successful stderr diagnostics out of machine-readable output.
 func runStdout(args ...string) (string, error) {
+	out, err := runStdoutRaw(args...)
+	return strings.TrimSpace(out), err
+}
+
+// runStdoutRaw is runStdout without trimming, for NUL-separated output where
+// leading and trailing spaces belong to file names.
+func runStdoutRaw(args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.Output()
@@ -42,7 +50,7 @@ func runStdout(args ...string) (string, error) {
 		}
 		return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), detail)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return string(out), nil
 }
 
 // Worktree holds info about a single worktree from `git worktree list`.
@@ -357,6 +365,37 @@ func Status(worktreePath string) (string, error) {
 		parts = append(parts, fmt.Sprintf("%d untracked", untracked))
 	}
 	return strings.Join(parts, ", "), nil
+}
+
+// ChangedFiles returns the paths that the worktree at path changed relative to
+// the merge base with base: committed, staged, unstaged, and untracked files.
+func ChangedFiles(path, base string) ([]string, error) {
+	mergeBase, err := runStdout("-C", path, "merge-base", base, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	// --no-renames reports both sides of a rename, so a rename in one worktree
+	// still overlaps with edits to the old path in another.
+	tracked, err := runStdoutRaw("-C", path, "diff", "--name-only", "--no-renames", "-z", mergeBase)
+	if err != nil {
+		return nil, err
+	}
+	untracked, err := runStdoutRaw("-C", path, "ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	var files []string
+	for _, list := range []string{tracked, untracked} {
+		for _, name := range strings.Split(list, "\x00") {
+			if name != "" && !seen[name] {
+				seen[name] = true
+				files = append(files, name)
+			}
+		}
+	}
+	sort.Strings(files)
+	return files, nil
 }
 
 // Fetch fetches a refspec from a remote.
