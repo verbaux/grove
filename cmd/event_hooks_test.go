@@ -149,6 +149,49 @@ func TestRemoveRunsEventHooksAfterLegacyHooksAndBeforeCanBlock(t *testing.T) {
 	}
 }
 
+func TestRemoveHooksGetPRForReviewWorktrees(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		remove func() error
+	}{
+		{"remove", func() error { return runRemove(removeCmd, []string{"pr-7"}) }},
+		{"clean", func() error {
+			cleanYes = true
+			t.Cleanup(func() { cleanYes = false })
+			return runClean(cleanCmd, nil)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			log := filepath.Join(t.TempDir(), "log")
+			dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
+				Before: config.EventHooks{Remove: config.Commands(logHook(log, "before-remove"))},
+				After:  config.EventHooks{Remove: config.Commands(logHook(log, "after-remove"))},
+			}))
+			stubGH(t, dir, "false")
+			if err := runReviewCheckout(githubHost, "7"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(log); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := tc.remove(); err != nil {
+				t.Fatal(err)
+			}
+			got := readLog(t, log)
+			want := []string{
+				"legacy-before-remove event= pr= dir=hooks-pr-7",
+				"before-remove event=remove pr=7 dir=hooks-pr-7",
+				"legacy-after-remove event= pr= dir=" + filepath.Base(dir),
+				"after-remove event=remove pr=7 dir=" + filepath.Base(dir),
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("hook log = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func stubGH(t *testing.T, dir, cross string) {
 	t.Helper()
 	for _, args := range [][]string{{"branch", "feature/pr"}, {"remote", "add", "origin", dir}} {

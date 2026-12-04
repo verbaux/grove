@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="base.css?v=v0.17.0">
-<link rel="stylesheet" href="skin-manual.css?v=v0.17.0">
+<link rel="stylesheet" href="base.css?v=v0.18.0">
+<link rel="stylesheet" href="skin-manual.css?v=v0.18.0">
 <script>(function(){try{var d=document.documentElement;d.setAttribute('data-theme',localStorage.getItem('grove-theme')||'dark');}catch(e){}})();</script>
 </head>
 <body>
@@ -28,7 +28,7 @@
 <div class="wrap">
 <div class="hero-grid">
 <div>
-<div class="eyebrow"><i></i>latest release · <span data-version>v0.17.0</span></div>
+<div class="eyebrow"><i></i>latest release · <span data-version>v0.18.0</span></div>
 <h1>Git worktrees <em>without</em> the setup friction.</h1>
 <p class="lede"><code>git worktree add</code> is the easy part. <code>.env</code> files, <code>node_modules</code>, build caches, install scripts — that's where every team gives up. Grove automates it.</p>
 <div class="cta"><a class="btn pri" href="#install">Install Grove</a><a class="btn ghost" href="https://github.com/verbaux/grove" target="_blank" rel="noopener">Star on GitHub</a></div>
@@ -99,8 +99,8 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 
 <section class="sec" id="features">
 <div class="wrap">
-<div class="sec-head rv"><span class="kick">02 · features</span><h2>Everything <code>git worktree add</code> should've done.</h2><p class="sub">Seventeen small behaviors, grouped by when they matter.</p></div>
-<div class="ftabs rv" role="tablist"><button class="ft on" data-f="setup">Setup <b>06</b></button><button class="ft" data-f="daily">Daily <b>06</b></button><button class="ft" data-f="safety">Safety <b>04</b></button><button class="ft" data-f="agents">Agents <b>01</b></button></div>
+<div class="sec-head rv"><span class="kick">02 · features</span><h2>Everything <code>git worktree add</code> should've done.</h2><p class="sub">Twenty-one small behaviors, grouped by when they matter.</p></div>
+<div class="ftabs rv" role="tablist"><button class="ft on" data-f="setup">Setup <b>06</b></button><button class="ft" data-f="daily">Daily <b>07</b></button><button class="ft" data-f="safety">Safety <b>04</b></button><button class="ft" data-f="agents">Agents <b>04</b></button></div>
 
 <div class="fpanel on" data-fp="setup">
 <article class="card big"><div class="viz"><pre>myapp/
@@ -112,9 +112,9 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 └── pr-42/         <span class="g">●</span> clean
     └── <span class="l">node_modules →</span></pre></div>
 <div class="txt"><h3>Symlinked <code>node_modules</code></h3><p>No reinstall per worktree for single-package projects. JS workspaces get a per-worktree install instead, so workspace packages resolve to the branch. <code>grove detach</code> breaks the links when branches diverge.</p></div></article>
-<article class="card"><h3>Auto <code>.env</code> copy</h3><p>Walks the project recursively and copies every <code>.env*</code>, preserving directory structure.</p></article>
+<article class="card"><h3>Auto <code>.env</code> copy</h3><p>Walks the project recursively and copies every <code>.env*</code>, preserving directory structure. <code>envInclude</code> and <code>envExclude</code> add or skip files; <code>portEnv</code> writes the worktree's port into them.</p></article>
 <article class="card"><h3>Build cache</h3><p>Copy <code>.next</code>, <code>dist</code>, or <code>packages/*/dist</code> for a warm start. <code>copyDirsOnDetach: false</code> keeps detached branches clean.</p></article>
-<article class="card"><h3><code>afterCreate</code> hooks</h3><p>One command or an array. Fail-fast, with <code>$GROVE_ALIAS/BRANCH/PORT/PATH</code> in scope.</p></article>
+<article class="card"><h3>Hooks</h3><p><code>afterCreate</code>, plus <code>before</code> and <code>after</code> hooks for create, review, and remove. Fail-fast, with <code>$GROVE_ALIAS/BRANCH/PORT/PATH</code> in scope; <code>dir</code> runs a command in one package.</p></article>
 <article class="card"><h3>Project detection</h3><p><code>grove analyze</code> spots package managers, JS workspaces, git submodules, CMake presets, Docker Compose, Vite, Next.js, Turbo, Go, Python, Ruby, Cargo, Gradle — and proposes config.</p></article>
 <article class="card"><h3>Templates</h3><p>Save any <code>.groverc.json</code> as a template. <code>grove init --template nextjs</code> in the next project.</p></article>
 </div>
@@ -125,11 +125,12 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <div class="prow"><span class="a">auth</span><span class="d"></span><span class="q">:3487</span></div>
 <div class="prow"><span class="a">payments</span><span class="d"></span><span class="q">:3612</span></div>
 <div class="prow"><span class="a">pr-42</span><span class="d"></span><span class="q">:3721</span></div></div>
-<div class="txt"><h3>Per-worktree ports</h3><p>Every worktree gets a saved port, starting from a hash of its alias. <code>create</code> and <code>review</code> skip ports in Grove state and detected listeners. Exposed as <code>$GROVE_PORT</code> in your setup script.</p></div></article>
-<article class="card"><h3>PR review</h3><p><code>grove review 42</code> checks out a GitHub PR into a ready-to-run worktree via <code>gh</code>.</p></article>
+<div class="txt"><h3>Per-worktree ports</h3><p>Every worktree gets a saved port, starting from a hash of its alias. <code>create</code> and <code>review</code> skip ports in Grove state and detected listeners. Exposed as <code>$GROVE_PORT</code> in your setup script. Need an API or database port too? Name it in <code>ports</code> and read <code>$GROVE_PORT_API</code>.</p></div></article>
+<article class="card"><h3>PR review</h3><p><code>grove review 42</code> checks out a GitHub PR or GitLab MR into a ready-to-run worktree via <code>gh</code> or <code>glab</code>.</p></article>
 <article class="card"><h3>Interactive picker</h3><p><code>grove cd</code> with no args opens a fuzzy picker. Tab completion everywhere.</p></article>
 <article class="card"><h3>Worktree notes</h3><p><code>grove note auth "waiting for review"</code> keeps short context beside the worktree, shown in list and status.</p></article>
-<article class="card"><h3>Daily status</h3><p><code>grove status</code>: dirty trees, config drift, broken or misdirected symlinks, port collisions, orphans, branch freshness. Read-only.</p></article>
+<article class="card"><h3>Daily status</h3><p><code>grove status</code>: dirty trees, config drift, broken or misdirected symlinks, port collisions, orphans, branch freshness, upstream state. Read-only.</p></article>
+<article class="card"><h3>Explain a worktree</h3><p><code>grove why auth</code> shows where its path, port, env vars, symlinks, and hooks come from, and whether its config drifted.</p></article>
 <article class="card"><h3>Config sync</h3><p>Changed <code>.groverc.json</code>? <code>grove sync</code> adds missing symlinks, envs and <code>copyDirs</code> to existing worktrees. Preview with <code>--dry-run</code>.</p></article>
 </div>
 
@@ -142,6 +143,9 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 
 <div class="fpanel" data-fp="agents">
 <article class="card"><h3>Agent skill</h3><p>Ships an embedded skill. <code>grove skill install</code> detects Claude and Codex-style skill dirs, so agents route worktree ops through Grove. <a href="#agents">See it in action ↓</a></p></article>
+<article class="card"><h3>Worktree limit</h3><p><code>maxWorktrees</code> stops <code>create</code> and <code>review</code> at a set count, so an agent cannot create worktrees without bound.</p></article>
+<article class="card"><h3>Parallel-edit warning</h3><p><code>grove status</code> lists files that several worktrees change. <code>--check-overlap</code> exits non-zero, so a hook can stop on it.</p></article>
+<article class="card"><h3>Scriptable</h3><p><code>--json</code> on <code>remove</code>, <code>adopt</code>, <code>protect</code>, and <code>note</code>. Without a terminal, prompts fail and name the flag to pass instead of doing nothing.</p></article>
 </div>
 </div>
 </section>
@@ -188,35 +192,35 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <div class="sec-head rv"><span class="kick">05 · reference</span><h2>Commands.</h2><p class="sub">Grouped by when you'd reach for them.</p></div>
 <details class="grp"><summary><span class="idx">01</span><h4>Setup<span>once per project</span></h4><span class="cnt">6 commands</span><span class="chev">+</span></summary>
 <ul class="rows">
-<li><code>grove init</code><span>Interactive wizard — creates <code>.groverc.json</code>, offers detected conventions</span></li>
+<li><code>grove init</code><span>Interactive wizard — creates <code>.groverc.json</code>, offers detected conventions; <code>--yes</code> takes the defaults</span></li>
 <li><code>grove analyze</code><span>Suggest config additions; <code>--apply</code> <code>--clean</code> <code>--dry-run</code> <code>--json</code></span></li>
 <li><code>grove template</code><span>Save / list / show / apply / delete reusable configs</span></li>
 <li><code>grove skill</code><span>Install, uninstall, or inspect the embedded agent skill</span></li>
 <li><code>grove shell-init</code><span>Completion + a <code>gcd</code> helper to <code>eval</code> from your shell rc</span></li>
 <li><code>grove completion</code><span>zsh, bash, fish, powershell</span></li>
 </ul></details>
-<details class="grp" open><summary><span class="idx">02</span><h4>Daily<span>the ones you'll alias</span></h4><span class="cnt">10 commands</span><span class="chev">+</span></summary>
+<details class="grp" open><summary><span class="idx">02</span><h4>Daily<span>the ones you'll alias</span></h4><span class="cnt">11 commands</span><span class="chev">+</span></summary>
 <ul class="rows">
 <li><code>grove create &lt;branch&gt;</code><span>Create worktree + setup; <code>--name</code> <code>--from</code> <code>--detach</code></span></li>
 <li><code>grove cd [name|index]</code><span>Print path to cd into; fuzzy picker without args</span></li>
 <li><code>grove open [name|index]</code><span>Open in your editor; <code>editor</code> config / <code>$EDITOR</code> / <code>--editor</code></span></li>
 <li><code>grove exec &lt;name&gt; -- &lt;cmd&gt;</code><span>Run a command in a worktree with <code>GROVE_PORT</code> set</span></li>
 <li><code>grove list</code><span>Status, detached mode, port, note, index; <code>--json</code> <code>--plain</code></span></li>
-<li><code>grove status [name|index]</code><span>Read-only health: dirty state, drift, symlinks, ports, orphans, freshness; one worktree by name or index; <code>--json</code></span></li>
+<li><code>grove status [name|index]</code><span>Read-only health: dirty state, drift, symlinks, ports, orphans, freshness, upstream, parallel edits; one worktree by name or index; <code>--json</code> <code>--check-overlap</code></span></li>
 <li><code>grove why &lt;name|index&gt;</code><span>Read-only explanation of a worktree's path, port, env vars, symlinks, copied dirs, and hooks; <code>--json</code></span></li>
 <li><code>grove ps</code><span>Live running/stopped status for assigned ports</span></li>
-<li><code>grove review [pr]</code><span>List open PRs or check one out; <code>--name</code> sets the alias</span></li>
+<li><code>grove review [number]</code><span>List open GitHub PRs or GitLab MRs, or check one out; <code>--name</code> sets the alias, <code>--provider</code> picks the host</span></li>
 <li><code>grove rename &lt;name&gt; &lt;alias&gt;</code><span>Rename a worktree; preserves its port</span></li>
 <li><code>grove note &lt;name&gt; [text]</code><span>Show or set a short note; <code>--clear</code> removes it</span></li>
 </ul></details>
 <details class="grp"><summary><span class="idx">03</span><h4>Maintenance<span>when things get messy</span></h4><span class="cnt">8 commands</span><span class="chev">+</span></summary>
 <ul class="rows">
-<li><code>grove remove &lt;name&gt;</code><span>Remove safely; <code>--force</code> <code>--delete-branch</code> <code>--include-protected</code></span></li>
-<li><code>grove clean</code><span>Remove managed worktrees + orphans; protected ones skipped; <code>--dry-run</code> <code>--json</code> previews and flags trees that need <code>--force</code></span></li>
+<li><code>grove remove &lt;name&gt;</code><span>Remove safely; <code>--force</code> <code>--delete-branch</code> <code>--include-protected</code> <code>--json</code></span></li>
+<li><code>grove clean</code><span>Remove managed worktrees + orphans; protected ones skipped; <code>--dry-run</code> <code>--json</code> previews and flags trees that need <code>--force</code>; <code>--yes</code> skips prompts and dirty trees</span></li>
 <li><code>grove prune</code><span>Remove merged worktrees, or select worktrees with neither an origin branch nor an open PR using <code>--stale</code> (requires <code>gh</code>), or every <code>grove review</code> worktree using <code>--reviews</code>; <code>--base</code> <code>--dry-run</code> <code>--yes</code></span></li>
 <li><code>grove sync &lt;name&gt;</code><span>Apply current config to a worktree; <code>--hooks</code> <code>--reattach</code> <code>--dry-run</code> <code>--json</code></span></li>
 <li><code>grove protect &lt;name&gt;</code><span>Keep out of remove/clean/prune; <code>grove unprotect</code> reverses</span></li>
-<li><code>grove adopt</code><span>Register an orphan worktree</span></li>
+<li><code>grove adopt</code><span>Register an orphan worktree; <code>--name</code> <code>--json</code></span></li>
 <li><code>grove detach</code><span>Remove symlinks; <code>--copy</code> preserves contents first</span></li>
 <li><code>grove doctor</code><span>Diagnose config, state, symlinks, ports, deps; <code>--fix</code></span></li>
 </ul></details>

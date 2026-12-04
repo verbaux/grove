@@ -120,7 +120,7 @@
     "hooks": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Commands that run before and after 'grove create', 'grove review', and 'grove remove'. They run in addition to afterCreate, afterDetachedCreate, beforeRemove, and afterRemove. Every command gets $GROVE_EVENT (create, review, or remove); review runs also get $GROVE_PR. A failing 'before' command stops the event before any change. A failing 'after.create' rolls the new worktree back; a failing 'after.review' keeps it. 'grove review' runs after.create, then after.review. Remove hooks apply to managed worktrees only.",
+      "description": "Commands that run before and after 'grove create', 'grove review', and 'grove remove'. They run in addition to afterCreate, afterDetachedCreate, beforeRemove, and afterRemove. Every command gets $GROVE_EVENT (create, review, or remove); review runs, and remove runs for a worktree created by grove review, also get $GROVE_PR. A failing 'before' command stops the event before any change. A failing 'after.create' rolls the new worktree back; a failing 'after.review' keeps it. 'grove review' runs after.create, then after.review. Remove hooks apply to managed worktrees only.",
       "properties": {
         "before": {
           "type": "object",

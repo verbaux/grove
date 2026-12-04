@@ -28,7 +28,7 @@ Config fields:
 | `envExclude` | Glob patterns for files or directories left out of the `.env*` copy (e.g. `.env.production`, `fixtures`). Wins over `envInclude`; files already in worktrees stay |
 | `afterCreate` | Hook command — string OR array (fail-fast sequential) |
 | `afterDetachedCreate` | Hook run before `afterCreate` when `--detach` is passed (string OR array) |
-| `hooks` | `before`/`after` commands for `create`, `review`, `remove` (string or array; any command can be `{"run": ..., "dir": "packages/api"}` to run in a subdirectory), run alongside the keys below. Commands get `$GROVE_EVENT`; review runs also get `$GROVE_PR`. A failing `before` hook stops the command before any change; a failing `after.create` rolls back the worktree, a failing `after.review` keeps it. Sync and orphan cleanup run none |
+| `hooks` | `before`/`after` commands for `create`, `review`, `remove` (string or array; any command can be `{"run": ..., "dir": "packages/api"}` to run in a subdirectory), run alongside the keys below. Commands get `$GROVE_EVENT`; review runs, and remove runs for a worktree created by `grove review`, also get `$GROVE_PR`. A failing `before` hook stops the command before any change; a failing `after.create` rolls back the worktree, a failing `after.review` keeps it. Sync and orphan cleanup run none |
 | `beforeRemove` | Hook run before managed worktree removal; failure stops removal |
 | `afterRemove` | Hook run after managed worktree removal and state update |
 | `portRange` | `{min, max}` for per-worktree port assignment (default 3001–3999) |
@@ -76,7 +76,7 @@ grove exec my-branch -- git status                               # cwd = worktre
 grove exec my-branch -- sh -c 'npm run dev -- --port "$GROVE_PORT"'  # shell features need sh -c
 ```
 
-The command gets `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS` and `GROVE_PORT` for managed worktrees, and `COMPOSE_PROJECT_NAME` when `composeProject` is `true`. Without `grove exec`, combine `cd` with the next command: `cd "$(grove cd my-branch)" && git status`.
+The command gets `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS`, `GROVE_PORT`, and `GROVE_PORT_<NAME>` for managed worktrees, and `COMPOSE_PROJECT_NAME` when `composeProject` is `true`. When `.groverc.json` is in a subdirectory, such as `apps/web`, the command runs in that subdirectory of the worktree. Without `grove exec`, combine `cd` with the next command: `cd "$(grove cd my-branch)" && git status`.
 
 ### Review PR
 

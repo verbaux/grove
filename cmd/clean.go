@@ -83,7 +83,7 @@ func runClean(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		status := worktreeStatus(entry.Path)
-		toRemove = append(toRemove, pruneCandidate{Alias: alias, Branch: entry.Branch, Path: entry.Path, Port: entry.Port, Ports: entry.Ports, Protected: entry.Protected, Status: status})
+		toRemove = append(toRemove, pruneCandidate{Alias: alias, Branch: entry.Branch, Path: entry.Path, Port: entry.Port, Ports: entry.Ports, PR: entry.PR, Protected: entry.Protected, Status: status})
 		if hasUncommittedWork(status) {
 			dirty = append(dirty, fmt.Sprintf("  %s (%s)", alias, status))
 		}
@@ -163,6 +163,7 @@ func runClean(cmd *cobra.Command, args []string) error {
 			Path:             wt.Path,
 			Port:             wt.Port,
 			Ports:            wt.Ports,
+			PR:               wt.PR,
 			IncludeProtected: cleanIncludeProtected,
 		}, force)
 		if err != nil {

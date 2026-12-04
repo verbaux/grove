@@ -5,7 +5,7 @@ const groveAgentsSection = `## Grove — Git Worktree Manager
 This project uses [Grove](https://github.com/verbaux/grove) to manage git worktrees.
 Use Grove commands instead of raw ` + "`git worktree`" + ` commands.
 
-Config lives in ` + "`.groverc.json`" + `: ` + "`worktreeDir`" + `, ` + "`prefix`" + `, ` + "`symlink`" + ` (shared from main), ` + "`copyDirs`" + ` (copied build cache), ` + "`envInclude`" + ` / ` + "`envExclude`" + ` (extra or skipped files in the ` + "`.env*`" + ` copy), ` + "`afterCreate`" + ` / ` + "`afterDetachedCreate`" + ` / ` + "`beforeRemove`" + ` / ` + "`afterRemove`" + ` (hooks), ` + "`portRange`" + `.
+Config lives in ` + "`.groverc.json`" + `: ` + "`worktreeDir`" + `, ` + "`prefix`" + `, ` + "`symlink`" + ` (shared from main), ` + "`copyDirs`" + ` (copied build cache), ` + "`envInclude`" + ` / ` + "`envExclude`" + ` (extra or skipped files in the ` + "`.env*`" + ` copy), ` + "`afterCreate`" + ` / ` + "`afterDetachedCreate`" + ` / ` + "`beforeRemove`" + ` / ` + "`afterRemove`" + ` / ` + "`hooks`" + ` (hooks), ` + "`portRange`" + `, ` + "`ports`" + ` (named ports), ` + "`portEnv`" + `, ` + "`composeProject`" + `, ` + "`maxWorktrees`" + ` (worktree limit).
 Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 
 ### Commands
@@ -34,6 +34,7 @@ Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 - Run dev servers on the worktree's own port: ` + "`$GROVE_PORT`" + ` inside ` + "`grove exec`" + ` and hooks, or ` + "`port`" + ` in ` + "`grove list --json`" + `; it is stable per worktree. Named ports from ` + "`ports`" + ` in ` + "`.groverc.json`" + ` are ` + "`$GROVE_PORT_<NAME>`" + ` and ` + "`ports`" + ` in the JSON
 - Do not pass ` + "`--force`" + `, ` + "`--include-protected`" + `, or run ` + "`grove clean`" + ` / ` + "`grove prune`" + ` without user confirmation
 - Before asking the user to confirm ` + "`grove clean`" + `, show the preview with the same flags plus ` + "`--dry-run`" + `
-- If ` + "`beforeRemove`" + ` blocks removal, treat it as intentional
+- If ` + "`beforeRemove`" + ` or a ` + "`hooks.before`" + ` command blocks a command, treat it as intentional
+- If ` + "`grove create`" + ` fails with ` + "`limit reached`" + `, remove a worktree or ask the user; do not raise ` + "`maxWorktrees`" + ` yourself
 - Stale candidates may contain unpublished, unmerged work; preview them before asking for removal approval. With ` + "`--stale --delete-branch`" + `, unmerged branches are kept unless ` + "`--force`" + ` is set
 `

@@ -829,7 +829,7 @@ Project config, lives in the repo root.
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.17.0/groverc.schema.json",
+  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.18.0/groverc.schema.json",
   "worktreeDir": "../",
   "prefix": "myapp",
   "symlink": ["node_modules"],
@@ -1025,7 +1025,7 @@ The `hooks` block runs commands before and after `create`, `review`, and `remove
 
 `grove review` runs `before.review`, then `before.create`, and after setup `after.create` and then `after.review`. `grove sync` and orphan or stale-entry cleanup run no event hooks. A before hook stops the command when it fails; checks that fail earlier (a taken alias, the `maxWorktrees` limit) stop it before any before hook runs. `grove why` lists the configured event hooks.
 
-Every command gets `GROVE_EVENT` (`create`, `review`, or `remove`). In a `grove review` run, every command in `hooks` also gets `GROVE_PR`. `before.review` gets only `GROVE_ALIAS` and `GROVE_BRANCH`, because the path and port do not exist yet; the other hooks get the usual `GROVE_*` variables. An unknown phase or event name, such as `"creat"`, is an error when Grove loads the config.
+Every command gets `GROVE_EVENT` (`create`, `review`, or `remove`). In a `grove review` run, every command in `hooks` also gets `GROVE_PR`. Remove hooks get it too when the worktree was created by `grove review` and state holds its PR number. `before.review` gets only `GROVE_ALIAS` and `GROVE_BRANCH`, because the path and port do not exist yet; the other hooks get the usual `GROVE_*` variables. An unknown phase or event name, such as `"creat"`, is an error when Grove loads the config.
 
 ## Detached worktrees (`--detach`)
 

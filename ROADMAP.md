@@ -4,7 +4,7 @@ Planned direction for Grove. Horizons are priority buckets, not hard dates — i
 
 ## Current status
 
-Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports when it assigns one, and `grove doctor` reports misdirected symlinks.
+Latest published tag: `v0.18.0`. Grove adds event hooks, named ports, `.env` include and exclude patterns, GitLab merge requests in `grove review`, `grove why`, and guardrails for agents: a worktree limit, parallel-edit warnings, and non-interactive failures.
 
 ## Recently shipped
 

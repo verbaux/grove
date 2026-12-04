@@ -180,6 +180,7 @@ func removeManagedTarget(ctx *removeContext) (bool, error) {
 		Path:             entry.Path,
 		Port:             entry.Port,
 		Ports:            entry.Ports,
+		PR:               entry.PR,
 		IncludeProtected: removeIncludeProtected,
 	}, force)
 }
@@ -258,11 +259,13 @@ func confirmDirtyRemoval(label, path, status string, explicitForce bool) (force,
 }
 
 type managedRemoveTarget struct {
-	Alias            string
-	Branch           string
-	Path             string
-	Port             int
-	Ports            map[string]int
+	Alias  string
+	Branch string
+	Path   string
+	Port   int
+	Ports  map[string]int
+	// PR is the pull request number from state; hooks get it as GROVE_PR.
+	PR               int
 	IncludeProtected bool
 }
 
@@ -290,7 +293,7 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 		if err := runLifecycleHook("beforeRemove", cfg.BeforeRemove, dir, env); err != nil {
 			return false, err
 		}
-		if err := runEventHooks(cfg, config.HookBefore, config.EventRemove, dir, env, 0, removeOut(), false); err != nil {
+		if err := runEventHooks(cfg, config.HookBefore, config.EventRemove, dir, env, wt.PR, removeOut(), false); err != nil {
 			return false, err
 		}
 	}
@@ -345,7 +348,7 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 	if err := runLifecycleHook("afterRemove", cfg.AfterRemove, root, env); err != nil {
 		return true, err
 	}
-	if err := runEventHooks(cfg, config.HookAfter, config.EventRemove, root, env, 0, removeOut(), false); err != nil {
+	if err := runEventHooks(cfg, config.HookAfter, config.EventRemove, root, env, wt.PR, removeOut(), false); err != nil {
 		return true, err
 	}
 	fmt.Fprintf(removeOut(), "  ✓ removed %s\n", wt.Alias)

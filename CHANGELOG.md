@@ -2,11 +2,34 @@
 
 ## [Unreleased]
 
+## [0.18.0] — 2026-12-04
+
 ### Added
 
 - `grove why <name>` explains how a managed worktree's path, port, env vars, symlinks, copied directories, and hooks were derived, and whether its config has drifted. It is read-only, runs no hooks, and supports `--json`
 - `portEnv` in `.groverc.json` lists variables, such as `PORT`, that `grove create`, `grove review`, and `grove sync` set to the assigned port in the `.env*` files they copy. Only existing lines change, a trailing `# comment` is kept, and the main worktree's files are never edited
 - `composeProject` in `.groverc.json` makes hooks and `grove exec` set `COMPOSE_PROJECT_NAME=<prefix>-<alias>` for managed worktrees, so `docker compose` stacks of different worktrees don't share containers, networks, or volumes. Off by default, because the variable overrides one in a `.env` file; `grove rename` changes the name
+- `hooks` in `.groverc.json` runs commands `before` and `after` `create`, `review`, and `remove`, in addition to `afterCreate`, `beforeRemove`, and the other hook keys. Every command gets `GROVE_EVENT`. Review runs, and remove runs for a worktree created by `grove review`, also get `GROVE_PR`. A failing `before` command stops the command before any change; a failing `after.create` rolls the worktree back, and a failing `after.review` keeps it. An unknown phase or event name is a config error
+- Any hook command can be an object `{"run": "...", "dir": "packages/api"}` that runs in a subdirectory. `dir` must be a relative path without `..`. Commands without `dir` keep their setup hash
+- `ports` in `.groverc.json` names extra ports per worktree, such as `{"api": ["API_PORT"]}`. Each worktree gets them from `portRange`, skipping taken and listening ports. Hooks and `grove exec` get `GROVE_PORT_<NAME>`, the listed variables are set in copied `.env*` files, and `list`, `status`, `ps`, `why`, and `doctor` show and check them. Worktrees created before a name was added get no port for it; `status` reports it in `missingPorts`
+- `envInclude` and `envExclude` in `.groverc.json` add files to the `.env*` copy, such as `.dev.vars`, or leave files and directories out. `grove why` lists the patterns, and `grove doctor` warns about patterns that match nothing
+- `maxWorktrees` in `.groverc.json` makes `grove create` and `grove review` refuse a new worktree once Grove state holds that many. `grove adopt` is not limited
+- `grove review` checks out GitLab merge requests through `glab`, including merge requests from forks. The code host comes from the `origin` remote; `--provider gitlab` covers a self-hosted GitLab on another domain. `review --json` adds `provider`, and `grove doctor` checks the CLI of the detected host
+- `grove status` and `grove doctor` report files that two or more worktrees changed relative to the base branch, including uncommitted and untracked files. `grove status --check-overlap` prints only those files and exits non-zero when any exist, so a hook can run it
+- `grove status` shows each branch's upstream state (`none`, `gone`, `in sync`, or ahead/behind) from the last fetch, and counts `gone` branches in `upstreamGone`
+- `--json` on `grove remove`, `grove adopt`, `grove protect`, `grove unprotect`, and `grove note`. In JSON mode, `remove` and `adopt` never prompt. `grove adopt --name` sets the alias without a prompt
+- `grove clean --yes` skips the prompts. Worktrees with uncommitted changes are skipped unless `--force` is also set
+- `grove init --yes` accepts the defaults and every detected suggestion, and `grove init --force` overwrites `.groverc.json` without a prompt. `grove template save --force` overwrites a template. `template list`, `template show`, and `skill path` accept `--json`
+
+### Changed
+
+- Without a terminal, `clean`, `prune`, `template save`, `template apply`, `skill install`, `skill uninstall`, and `analyze --apply` fail with an error that names the flag that skips the question. Before, they printed `Aborted.` and exited with 0. `grove init` stops at its first question, and `grove adopt` with several orphans fails and asks for a branch or path
+- A hook command list that contains an empty string, such as `["npm install", ""]`, now fails to load
+- `grove review` checks the alias and `maxWorktrees` before it fetches the branch
+
+### Fixed
+
+- When `.groverc.json` is in a subdirectory of the repository, such as `apps/web`, Grove copies `.env*` files, creates `symlink` and `copyDirs` entries, and runs hooks and `grove exec` in the same subdirectory of each worktree instead of its top. `status` and `doctor` check symlinks there too. `create`, `sync`, and `exec` fail when a branch lacks that subdirectory
 
 ## [0.17.0] — 2026-12-01
 
