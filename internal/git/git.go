@@ -398,6 +398,35 @@ func ChangedFiles(path, base string) ([]string, error) {
 	return files, nil
 }
 
+// UpstreamStatus describes how branch relates to its upstream, using the
+// remote-tracking data from the last fetch. It never contacts the remote.
+// The result is "none" when the branch has no upstream, "gone" when the
+// upstream branch no longer exists, "in sync", or a git ahead/behind summary
+// such as "ahead 2, behind 1".
+func UpstreamStatus(branch string) (string, error) {
+	out, err := runStdoutRaw("for-each-ref", "--format=%(refname)%09%(upstream:short)%09%(upstream:track,nobracket)", "refs/heads/"+branch)
+	if err != nil {
+		return "", err
+	}
+	// The pattern also matches refs nested under branch. Git does not allow such
+	// a ref next to branch itself, so this is a guard, not a case that occurs.
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) != 3 || fields[0] != "refs/heads/"+branch {
+			continue
+		}
+		switch {
+		case fields[1] == "":
+			return "none", nil
+		case fields[2] == "":
+			return "in sync", nil
+		default:
+			return fields[2], nil
+		}
+	}
+	return "", fmt.Errorf("branch %q not found", branch)
+}
+
 // Fetch fetches a refspec from a remote.
 func Fetch(remote, refspec string) error {
 	_, err := run("fetch", remote, refspec)

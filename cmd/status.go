@@ -34,11 +34,15 @@ var statusCmd = &cobra.Command{
 Pass an alias, branch, path, or list index to inspect one managed worktree.
 Port collision checks and the orphan count still use the whole project.
 
-Includes dirty state, stale state paths, config drift, symlink health,
-port assignment issues, orphan count, branch freshness against baseBranch from
-.groverc.json (the local default branch when it is unset), detached mode, and
-local worktree notes. It also reports files that two or more worktrees changed
-relative to the base branch, including uncommitted and untracked files.
+Includes dirty state, stale state paths, config drift, symlink health, port
+assignment issues, orphan count, and branch freshness against baseBranch from
+.groverc.json (the local default branch when it is unset). It also shows each
+branch's upstream state (none, gone, in sync, ahead or behind), detached mode,
+and local worktree notes. Upstream state comes from the last fetch; status
+never contacts the remote.
+
+Status also reports files that two or more worktrees changed relative to the
+base branch, including uncommitted and untracked files.
 
 With --check-overlap, status prints only those parallel edits (nothing when
 there are none) and exits non-zero if any exist, so a hook can run it. It also
@@ -54,6 +58,7 @@ type statusSummary struct {
 	ConfigDrift    int `json:"configDrift"`
 	SymlinkIssues  int `json:"symlinkIssues"`
 	PortCollisions int `json:"portCollisions"`
+	UpstreamGone   int `json:"upstreamGone"`
 	Orphans        int `json:"orphans"`
 }
 
@@ -77,6 +82,9 @@ type statusRow struct {
 	SymlinkMismatches []symlinkMismatch `json:"symlinkMismatches,omitempty"`
 	PortStatus        string            `json:"portStatus"`
 	Freshness         string            `json:"freshness"`
+	// Upstream is "none", "gone", "in sync", an ahead/behind summary,
+	// "detached", or "unknown". It reflects the last fetch.
+	Upstream string `json:"upstream"`
 }
 
 type statusJSONResult struct {
@@ -202,6 +210,7 @@ func buildStatus(root string, cfg config.Config, s state.State, selected string)
 			SymlinkStatus:  "detached",
 			PortStatus:     portStatus(entry.Port, portCounts),
 			Freshness:      freshnessStatus(entry.Branch, base),
+			Upstream:       upstreamStatus(entry.Branch),
 		}
 		if !entry.Detached {
 			row.SymlinkStatus, row.SymlinkMismatches = symlinkStatus(root, entry.Path, symlinkPaths)
@@ -220,6 +229,9 @@ func buildStatus(root string, cfg config.Config, s state.State, selected string)
 		}
 		if strings.HasPrefix(row.PortStatus, "collision") {
 			result.Summary.PortCollisions++
+		}
+		if row.Upstream == "gone" {
+			result.Summary.UpstreamGone++
 		}
 		result.Worktrees = append(result.Worktrees, row)
 	}
@@ -388,6 +400,17 @@ func freshnessStatus(branch, base string) string {
 	}
 }
 
+func upstreamStatus(branch string) string {
+	if strings.HasPrefix(branch, "(") {
+		return "detached"
+	}
+	status, err := git.UpstreamStatus(branch)
+	if err != nil {
+		return "unknown"
+	}
+	return status
+}
+
 func printStatus(result statusJSONResult) {
 	if result.Summary.Total == 0 {
 		fmt.Println("No managed worktrees.")
@@ -398,13 +421,14 @@ func printStatus(result statusJSONResult) {
 	}
 
 	fmt.Printf("Base: %s\n", fallback(result.Base, "unknown"))
-	fmt.Printf("Managed: %d  Dirty: %d  Stale: %d  Config drift: %d  Symlink issues: %d  Port collisions: %d  Orphans: %d\n\n",
+	fmt.Printf("Managed: %d  Dirty: %d  Stale: %d  Config drift: %d  Symlink issues: %d  Port collisions: %d  Upstream gone: %d  Orphans: %d\n\n",
 		result.Summary.Total,
 		result.Summary.Dirty,
 		result.Summary.Stale,
 		result.Summary.ConfigDrift,
 		result.Summary.SymlinkIssues,
 		result.Summary.PortCollisions,
+		result.Summary.UpstreamGone,
 		result.Summary.Orphans,
 	)
 	fmt.Println(renderStatusTable(result.Worktrees))
@@ -417,6 +441,15 @@ func printStatus(result statusJSONResult) {
 	if len(details) > 0 {
 		fmt.Println("Misdirected symlinks:")
 		fmt.Println(strings.Join(details, "\n"))
+	}
+	var gone []string
+	for _, row := range result.Worktrees {
+		if row.Upstream == "gone" {
+			gone = append(gone, row.Alias)
+		}
+	}
+	if len(gone) > 0 {
+		fmt.Printf("Upstream gone: %s — the remote branch was deleted at the last fetch. Check 'grove prune --dry-run' for merged branches, or 'grove prune --stale --dry-run' for branches deleted without a merge.\n", strings.Join(gone, ", "))
 	}
 	printParallelEdits(result.ParallelEdits)
 }
@@ -436,7 +469,7 @@ func renderStatusTable(rows []statusRow) string {
 	nameStyle := lipgloss.NewStyle().Bold(true)
 	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
 
-	cols := []string{"ALIAS", "BRANCH", "WORKTREE", "CONFIG", "SYMLINKS", "PORT", "FRESHNESS", "NOTE"}
+	cols := []string{"ALIAS", "BRANCH", "WORKTREE", "CONFIG", "SYMLINKS", "PORT", "FRESHNESS", "UPSTREAM", "NOTE"}
 	widths := make([]int, len(cols))
 	for i, col := range cols {
 		widths[i] = len(col)
@@ -493,6 +526,7 @@ func statusValues(r statusRow) []string {
 		r.SymlinkStatus,
 		r.PortStatus,
 		r.Freshness,
+		r.Upstream,
 		displayNote(r.Note),
 	}
 }

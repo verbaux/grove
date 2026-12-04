@@ -8,6 +8,7 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Recently shipped
 
+- **Upstream state in status.** `grove status` shows whether each branch has no upstream, is in sync, is ahead or behind it, or lost it because the remote branch was deleted (`gone`), and counts `gone` branches in `upstreamGone`. Behind-base and no-unique-commits hints were already in the freshness column. The data comes from the last fetch; status never contacts the remote.
 - **JSON for mutating commands.** `remove`, `adopt`, `protect`, `unprotect`, and `note` accept `--json`, and `adopt` accepts `--name`. In JSON mode `remove` and `adopt` never prompt, and `remove` keeps progress and hook output off stdout.
 - **Non-interactive cleanup.** `grove clean --yes` skips the prompts, skipping worktrees with uncommitted changes unless `--force` is also set. Without a terminal, `clean`, `prune`, `template save` (new `--force`), and `adopt` fail with a hint instead of reporting success after doing nothing.
 - **Event hooks.** A `hooks` block in `.groverc.json` with `before` and `after` maps for `create`, `review`, and `remove`. A `before` failure stops the command before any change; a failing `after.create` rolls back, a failing `after.review` keeps the worktree. Every hook gets `GROVE_EVENT`, review runs also get `GROVE_PR`, and the older hook keys keep working.
@@ -64,7 +65,6 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 ## Later
 
 - **Non-interactive audit, remaining.** The same fail-without-a-terminal behavior for `template apply`, `skill install`/`uninstall`, `init`, and `analyze --apply`; `--json` for `template list`/`show` and `skill path`.
-- **Branch freshness hints.** Report branches that are behind the base branch, have no unique commits, lost their upstream, or were deleted remotely.
 - **Monorepo awareness.** JS workspaces already get a per-worktree install instead of `node_modules` symlinks. Next: per-package `afterCreate` targeting and `.env` path resolution across workspace roots.
 - **Smarter ports.** Feed live-process data back into port *assignment* — skip ports that are already bound at create-time — and add support for multiple ports per worktree. (Implement before TUI dashboard — the dashboard reads this enriched port data model.)
 - **`grove review` beyond `gh`.** Support GitLab and Bitbucket pull/merge requests.

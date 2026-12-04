@@ -96,7 +96,7 @@ grove list --plain    # aliases only
 ### Status
 
 ```sh
-grove status          # daily read-only overview: dirty, drift, stale paths, symlinks, ports, orphans, freshness, notes
+grove status          # daily read-only overview: dirty, drift, stale paths, symlinks, ports, orphans, freshness, upstream (none/gone/in sync/ahead/behind/detached/unknown, from the last fetch), notes
 grove status <name>   # inspect one managed worktree by alias, branch, path, or list index
 grove status --json   # machine-readable summary and rows
 grove status --check-overlap  # print only files that several worktrees changed; exit 1 if any (for hooks)

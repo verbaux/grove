@@ -174,6 +174,7 @@ Checks:
 - port assignment collisions
 - orphan worktree count
 - branch freshness against `baseBranch` from `.groverc.json`, or the local default branch when it is unset
+- upstream state in the UPSTREAM column and the `upstream` JSON field: `none` (no upstream), `in sync`, `ahead N`, `behind N`, `ahead N, behind M`, or `gone` (the remote branch was deleted, usually after a merge). Detached worktrees show `detached`, and `unknown` means git could not report the state. The summary counts `gone` as `upstreamGone`. The state comes from the last `git fetch`; `grove status` never contacts the remote, so run `git fetch --prune` first for current data
 - parallel edits: files that two or more worktrees changed relative to the base branch, including uncommitted and untracked files. Detached worktrees and paths that Grove creates from `symlink` and `copyDirs` are skipped. JSON lists them in `parallelEdits`, which is omitted when there are none. `grove doctor` reports the same overlaps as warnings
 - detached mode
 
