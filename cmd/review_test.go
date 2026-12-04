@@ -66,7 +66,7 @@ func TestReviewCheckoutJSON(t *testing.T) {
 	reviewName, reviewJSON = "", true
 	t.Cleanup(func() { reviewJSON = false })
 
-	out, err := captureStdout(t, func() error { return runReviewCheckout("7") })
+	out, err := captureStdout(t, func() error { return runReviewCheckout(githubHost, "7") })
 	if err != nil {
 		t.Fatal(err)
 	}

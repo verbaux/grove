@@ -8,6 +8,7 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Recently shipped
 
+- **`grove review` for GitLab.** `grove review` checks out GitLab merge requests through `glab`, including MRs from forks. The code host comes from the `origin` remote, and `--provider` overrides it for self-hosted GitLab on another domain. `grove doctor` checks the matching CLI.
 - **`.env` include/exclude.** `envInclude` and `envExclude` in `.groverc.json` add files to the `.env*` copy or leave files and directories out. Create, review, sync, and its dry run share the rules; `grove why` lists the patterns and `grove doctor` warns about patterns that match nothing.
 - **Multiple ports per worktree.** `ports` in `.groverc.json` names extra ports, such as `api` and `db`, that each worktree gets from `portRange`, skipping ports in state and listening ports like the primary port. Hooks and `grove exec` get `GROVE_PORT_<NAME>`, each name can set `.env*` variables, and `list`, `status`, `ps`, `why`, and `doctor` show the ports and check them for collisions. Skipping listening ports at create time had already shipped.
 - **Non-interactive audit.** Without a terminal, `template apply`, `skill install`, `skill uninstall`, and `analyze --apply` fail with a hint naming `--force` or `--yes` instead of doing nothing. `grove init` gets `--yes` (defaults plus every detected suggestion) and `--force` (overwrite `.groverc.json`) and stops at the first question when it has no answers. `template list`, `template show`, and `skill path` accept `--json`.
@@ -68,7 +69,8 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Later
 
-- **`grove review` beyond `gh`.** Support GitLab and Bitbucket pull/merge requests.
+- **`grove review` for Bitbucket.** Support Bitbucket pull requests.
+- **`grove prune --stale` for GitLab.** Check open merge requests through `glab`.
 - **TUI dashboard.** Interactive worktree list showing status, port, and inline actions. (Reads the named ports in state and `grove ps --json` for live port status.)
 
 ## Maybe / research

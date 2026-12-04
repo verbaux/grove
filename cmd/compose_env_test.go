@@ -228,7 +228,7 @@ func TestReviewAndRemoveHooksGetComposeProject(t *testing.T) {
 	prependPath(t, bin)
 	reviewName, reviewJSON = "", true
 	t.Cleanup(func() { reviewJSON = false })
-	if _, err := captureStdout(t, func() error { return runReviewCheckout("7") }); err != nil {
+	if _, err := captureStdout(t, func() error { return runReviewCheckout(githubHost, "7") }); err != nil {
 		t.Fatal(err)
 	}
 	s, err := state.Load(dir)

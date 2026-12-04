@@ -176,7 +176,7 @@ func TestReviewRunsCreateHooksThenReviewHooksWithPR(t *testing.T) {
 	}))
 	stubGH(t, dir, "false")
 
-	if err := runReviewCheckout("7"); err != nil {
+	if err := runReviewCheckout(githubHost, "7"); err != nil {
 		t.Fatal(err)
 	}
 	got := readLog(t, log)
@@ -198,7 +198,7 @@ func TestBeforeReviewFailureStopsBeforeFetch(t *testing.T) {
 	}))
 	stubGH(t, dir, "true")
 
-	err := runReviewCheckout("7")
+	err := runReviewCheckout(githubHost, "7")
 	if err == nil || !strings.Contains(err.Error(), "hooks.before.review") {
 		t.Fatalf("err = %v", err)
 	}
@@ -218,7 +218,7 @@ func TestAfterReviewFailureKeepsWorktree(t *testing.T) {
 	}))
 	stubGH(t, dir, "false")
 
-	err := runReviewCheckout("7")
+	err := runReviewCheckout(githubHost, "7")
 	if err == nil || !strings.Contains(err.Error(), "was created and kept") {
 		t.Fatalf("err = %v", err)
 	}
@@ -268,7 +268,7 @@ func TestReviewChecksAliasBeforeRunningBeforeReview(t *testing.T) {
 	}
 	stubGH(t, dir, "false")
 
-	err := runReviewCheckout("7")
+	err := runReviewCheckout(githubHost, "7")
 	if err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("err = %v, want alias error", err)
 	}

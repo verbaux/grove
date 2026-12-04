@@ -103,7 +103,7 @@ func TestReviewRefusesAtMaxWorktreesBeforeFetching(t *testing.T) {
 			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			reviewName, reviewJSON = "", false
 
-			err := runReviewCheckout("7")
+			err := runReviewCheckout(githubHost, "7")
 			if err == nil || !strings.Contains(err.Error(), "limit reached") {
 				t.Fatalf("err = %v, want limit error", err)
 			}

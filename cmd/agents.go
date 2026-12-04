@@ -11,7 +11,7 @@ Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 ### Commands
 
 - ` + "`grove create <branch> --json`" + ` — create worktree (.env copy, symlinks, hooks); prints alias, path, port. ` + "`--name <alias>`" + `, ` + "`--from <base>`" + `, ` + "`--detach`" + ` (no shared symlinks)
-- ` + "`grove review <pr-number> --json`" + ` — check out a PR into a worktree (requires gh CLI); without a number lists open PRs
+- ` + "`grove review <pr-number> --json`" + ` — check out a GitHub PR or GitLab MR into a worktree (requires gh or glab CLI; ` + "`--provider gitlab`" + ` for self-hosted GitLab on another domain); without a number lists open PRs
 - ` + "`grove exec <alias-or-index> -- <command>`" + ` — run in a worktree with ` + "`GROVE_PORT`" + ` etc. set (cd does not persist between shell calls; use ` + "`sh -c`" + ` for pipes)
 - ` + "`grove list --json`" + ` / ` + "`grove status [alias] --json`" + ` — worktrees with path, port, status, note
 - ` + "`grove why <alias> --json`" + ` — explain a worktree's path, port, env vars, symlinks, hooks (read-only)

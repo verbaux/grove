@@ -457,6 +457,11 @@ func OriginHeads(root string) (string, map[string]bool, error) {
 	return remoteURL, heads, nil
 }
 
+// RemoteURL returns the configured URL of remote in the repository at dir.
+func RemoteURL(dir, remote string) (string, error) {
+	return runStdout("-C", dir, "remote", "get-url", remote)
+}
+
 // PathPrefix returns the path of dir relative to the top of its working
 // tree, in the OS path format. It is empty when dir is the top.
 func PathPrefix(dir string) (string, error) {

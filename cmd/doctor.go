@@ -192,7 +192,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 	diags = append(diags, diagEnvPatterns(root, cfg)...)
 	diags = append(diags, diagWorkspaceNodeModules(root, cfg)...)
 	diags = append(diags, diagSuggestions(root, cfg)...)
-	diags = append(diags, diagGhCLI())
+	diags = append(diags, diagReviewCLI(root))
 
 	if doctorJSON {
 		result := doctorResult(diags)
@@ -685,11 +685,16 @@ func configHasSuggestion(cfg config.Config, s detect.Suggestion) bool {
 	return configCoversSuggestion(cfg, s)
 }
 
-func diagGhCLI() diagnostic {
-	if _, err := exec.LookPath("gh"); err != nil {
-		return diagnostic{levelWarn, "gh CLI not found — 'grove review' will not work"}
+// diagReviewCLI checks the CLI of the code host that the origin remote of the
+// repository at root points to.
+func diagReviewCLI(root string) diagnostic {
+	host := detectReviewHost(root)
+	// doctor has no --provider, so name the host it assumed.
+	source := fmt.Sprintf("code host from origin: %s; for a self-hosted GitLab on another domain, run grove review --provider gitlab", host.name)
+	if _, err := exec.LookPath(host.cli); err != nil {
+		return diagnostic{levelWarn, fmt.Sprintf("%s CLI not found — 'grove review' will not work (%s)", host.cli, source)}
 	}
-	return diagnostic{levelOK, "gh CLI available"}
+	return diagnostic{levelOK, fmt.Sprintf("%s CLI available (%s)", host.cli, source)}
 }
 
 func printDiag(d diagnostic) {

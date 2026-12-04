@@ -535,7 +535,7 @@ grove prune --delete-branch
 
 The base branch is `--base`, else `baseBranch` from `.groverc.json`, else auto-detected from the remote's default (`origin/HEAD`), falling back to the main working tree's branch. If PRs merge into a branch other than the remote's default, set `baseBranch` (for example `develop`) so `grove prune` finds them without `--base`. To compare against the last fetched remote branch instead of the local one, use a remote-tracking name such as `origin/develop`. Without `--force`, a non-interactive run (`--yes`) skips worktrees with uncommitted changes rather than discarding them.
 
-`--stale` replaces the merge check with two conditions: the branch is absent from **live origin** and has no **open PR in origin's GitHub repository**. It also recognizes the `pr-<number>` branches created for fork PRs by `grove review`. This requires network access and an installed, authenticated `gh`; any failed or incomplete remote check aborts before removing anything. Even `--dry-run` checks the network, without updating local refs. Protected worktrees are skipped unless `--include-protected` is passed; the base and default branches are always excluded.
+`--stale` replaces the merge check with two conditions: the branch is absent from **live origin** and has no **open PR in origin's GitHub repository**. It also recognizes the `pr-<number>` branches created for fork PRs by `grove review`. This requires network access and an installed, authenticated `gh`; any failed or incomplete remote check aborts before removing anything. A GitLab `origin` is not supported yet, and `--stale` stops with an error before any check. Even `--dry-run` checks the network, without updating local refs. Protected worktrees are skipped unless `--include-protected` is passed; the base and default branches are always excluded.
 
 Stale candidates can include **unpublished, unmerged local work**. Inspect `grove prune --stale --dry-run` before running `grove prune --stale`. The selection reason is shown in the text heading and each JSON candidate's `reason`. With `--stale --delete-branch`, branch deletion uses `git branch -d`, keeping unmerged branches with a warning; `--force` permits `-D`. The ordinary merged-only mode retains its existing branch deletion behavior.
 
@@ -659,7 +659,7 @@ Checks:
 - every worktree has the ports named in `ports` (a warning otherwise)
 - configured `symlink` and `copyDirs` paths still exist in the main repo (warn on stale entries)
 - detected project conventions (husky, package managers, direnv, mise, Python, Cargo, Gradle, …) suggest config additions
-- `gh` CLI is installed (needed for `grove review`)
+- the CLI for the `origin` code host (`gh` or `glab`) is installed (needed for `grove review`)
 
 ```sh
 grove doctor
@@ -686,7 +686,7 @@ Repair mode never removes a worktree, overwrites a real destination, changes `.g
   ✓ no config drift
   ✓ 6 symlink(s) checked, all healthy
   ✓ no port collisions
-  ✓ gh CLI available
+  ✓ gh CLI available (code host from origin: github; for a self-hosted GitLab on another domain, run grove review --provider gitlab)
 
 Summary: 7 ok, 1 warn, 0 error
 ```
@@ -750,9 +750,9 @@ Suggestions already covered by your config are filtered out automatically, inclu
 
 ---
 
-### `grove review [pr-number]`
+### `grove review [number]`
 
-Check out a GitHub pull request into a new worktree. Requires the [GitHub CLI](https://cli.github.com) (`gh`).
+Check out a GitHub pull request or a GitLab merge request into a new worktree. Requires the [GitHub CLI](https://cli.github.com) (`gh`) or the [GitLab CLI](https://gitlab.com/gitlab-org/cli) (`glab`), installed and authenticated.
 
 ```sh
 # List open PRs
@@ -764,14 +764,19 @@ grove review 42
 # Custom alias (default: pr-42)
 grove review 42 --name hotfix
 
-# Machine-readable output: open PRs, or the created worktree plus "pr" and "fork"
+# Machine-readable output: open PRs, or the created worktree plus "pr", "fork", and "provider"
 grove review --json
 grove review 42 --json
+
+# Self-hosted GitLab on a domain without "gitlab" in its name
+grove review 42 --provider gitlab
 ```
+
+Grove picks the code host from the `origin` remote: a host name that contains `gitlab` means GitLab, anything else means GitHub. To override the choice, pass `--provider github` or `--provider gitlab`. For GitLab, the number is the merge request's `!` number (`iid`) without the `!`, and `--json` lists merge requests in the same shape as pull requests: `number`, `title`, `author.login`, and `headRefName`.
 
 Grove fetches the PR branch, creates the worktree, and runs the usual setup (`.env` copy, symlinks, `afterCreate`). Works with fork PRs too.
 
-Fork PRs are checked out into a dedicated local branch `pr-<number>`, so a fork's `main` never touches your local `main`. For same-repo PRs, an existing local branch is fast-forwarded to the fetched head; a diverged branch is kept as is, with a warning.
+Fork PRs are checked out into a dedicated local branch `pr-<number>`, so a fork's `main` never touches your local `main`. GitLab merge requests from a fork are fetched through `refs/merge-requests/<number>/head` into the same `pr-<number>` branch. For same-repo PRs, an existing local branch is fast-forwarded to the fetched head; a diverged branch is kept as is, with a warning.
 
 To remove every review worktree at once, run `grove prune --reviews`.
 

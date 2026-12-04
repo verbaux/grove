@@ -18,31 +18,39 @@ import (
 )
 
 var (
-	reviewName string
-	reviewJSON bool
+	reviewName     string
+	reviewJSON     bool
+	reviewProvider string
 )
 
 func init() {
 	rootCmd.AddCommand(reviewCmd)
 	reviewCmd.Flags().StringVar(&reviewName, "name", "", "alias for the worktree (default: pr-<number>)")
 	reviewCmd.Flags().BoolVar(&reviewJSON, "json", false, "print the PR list or created worktree as JSON")
+	reviewCmd.Flags().StringVar(&reviewProvider, "provider", "", "code host: github or gitlab (default: detected from the origin remote)")
 }
 
 var reviewCmd = &cobra.Command{
-	Use:   "review [pr-number]",
-	Short: "Check out a pull request into a new worktree",
-	Long: `Create a new worktree for a GitHub pull request.
+	Use:   "review [number]",
+	Short: "Check out a pull or merge request into a new worktree",
+	Long: `Create a new worktree for a GitHub pull request or a GitLab merge request.
 
 Without arguments, lists open pull requests.
-With a PR number, creates a worktree for that PR.
+With a PR number, or a merge request number without the !, creates a
+worktree for it.
 
 Grove will:
-  - Fetch the PR branch from GitHub (via gh CLI)
+  - Fetch the PR branch (via the gh or glab CLI)
   - Create a worktree for the PR
   - Assign a port the same way grove create does
   - Copy all .env* files and create symlinks as usual
 
-Requires the GitHub CLI (gh) to be installed and authenticated.`,
+The code host comes from the origin remote: a host name that contains
+"gitlab" means GitLab, anything else GitHub. Use --provider for a
+self-hosted GitLab on another domain.
+
+Requires the GitHub CLI (gh) or the GitLab CLI (glab) to be installed and
+authenticated.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runReview,
 }
@@ -64,10 +72,7 @@ type prListItem struct {
 }
 
 func requireGH() error {
-	if _, err := exec.LookPath("gh"); err != nil {
-		return fmt.Errorf("GitHub CLI (gh) is required — install from https://cli.github.com")
-	}
-	return nil
+	return githubHost.require()
 }
 
 func fetchPRInfo(number string) (prInfo, error) {
@@ -102,20 +107,28 @@ func fetchPRList() ([]prListItem, error) {
 }
 
 func runReview(cmd *cobra.Command, args []string) error {
-	if err := requireGH(); err != nil {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	host, err := resolveReviewHost(cwd, reviewProvider)
+	if err != nil {
+		return err
+	}
+	if err := host.require(); err != nil {
 		return err
 	}
 
 	if len(args) == 0 {
-		return runReviewList()
+		return runReviewList(host)
 	}
-	return runReviewCheckout(args[0])
+	return runReviewCheckout(host, args[0])
 }
 
-func runReviewList() error {
-	fmt.Fprintln(reviewOut(), "Fetching open pull requests...")
+func runReviewList(host reviewHost) error {
+	fmt.Fprintf(reviewOut(), "Fetching open %s...\n", host.items)
 
-	items, err := fetchPRList()
+	items, err := host.list()
 	if err != nil {
 		return err
 	}
@@ -124,7 +137,7 @@ func runReviewList() error {
 	}
 
 	if len(items) == 0 {
-		fmt.Println("No open pull requests.")
+		fmt.Printf("No open %s.\n", host.items)
 		return nil
 	}
 
@@ -198,9 +211,9 @@ func renderPRTable(items []prListItem) string {
 	return sb.String()
 }
 
-func runReviewCheckout(number string) error {
+func runReviewCheckout(host reviewHost, number string) error {
 	if _, err := strconv.Atoi(number); err != nil {
-		return fmt.Errorf("expected a PR number, got %q", number)
+		return fmt.Errorf("expected a PR or MR number (without !), got %q", number)
 	}
 
 	cwd, err := os.Getwd()
@@ -242,13 +255,13 @@ func runReviewCheckout(number string) error {
 	}
 
 	out := reviewOut()
-	fmt.Fprintf(out, "Fetching PR #%s...\n", number)
+	fmt.Fprintf(out, "Fetching %s%s...\n", host.item, number)
 
-	pr, err := fetchPRInfo(number)
+	pr, err := host.view(number)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "  #%d: %s\n", pr.Number, pr.Title)
+	fmt.Fprintf(out, "  %s%d: %s\n", host.item, pr.Number, pr.Title)
 
 	branch := reviewBranch(pr)
 
@@ -261,7 +274,7 @@ func runReviewCheckout(number string) error {
 
 	from := ""
 	if pr.IsCrossRepository {
-		refspec := fmt.Sprintf("pull/%d/head:%s", pr.Number, branch)
+		refspec := fmt.Sprintf(host.forkRef+":%s", pr.Number, branch)
 		if err := git.Fetch("origin", refspec); err != nil {
 			return fmt.Errorf("fetching fork PR: %w", err)
 		}
@@ -284,7 +297,7 @@ func runReviewCheckout(number string) error {
 	}
 
 	if pr.IsCrossRepository {
-		fmt.Fprintf(out, "  Note: fork PR checked out as local branch %q — push requires adding the fork as a remote\n", branch)
+		fmt.Fprintf(out, "  Note: fork %s%d checked out as local branch %q — push requires adding the fork as a remote\n", host.item, pr.Number, branch)
 	}
 
 	// The worktree exists and is tracked by now, so a failing hook is reported
@@ -300,9 +313,10 @@ func runReviewCheckout(number string) error {
 	if reviewJSON {
 		if err := printJSON(struct {
 			createResult
-			PR   int  `json:"pr"`
-			Fork bool `json:"fork"`
-		}{result, pr.Number, pr.IsCrossRepository}); err != nil {
+			PR       int    `json:"pr"`
+			Fork     bool   `json:"fork"`
+			Provider string `json:"provider"`
+		}{result, pr.Number, pr.IsCrossRepository, host.name}); err != nil {
 			return err
 		}
 	}

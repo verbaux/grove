@@ -84,11 +84,11 @@ The command gets `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS` and `GROVE_
 grove review                    # list open PRs
 grove review 42                 # checkout PR #42, alias: "pr-42"
 grove review 42 --name hotfix   # custom alias
-grove review 42 --json          # create result plus "pr" and "fork"; progress goes to stderr
+grove review 42 --json          # create result plus "pr", "fork", and "provider"; progress goes to stderr
 grove review --json             # open PRs as JSON
 ```
 
-Requires `gh` CLI. Fork PRs are checked out as local branch `pr-<N>`.
+Requires `gh` CLI for GitHub or `glab` CLI for GitLab. The host comes from the `origin` remote (a host name containing `gitlab` means GitLab); pass `--provider gitlab` for a self-hosted GitLab on another domain. For GitLab, the number is the merge request's `!` number, passed without the `!`. Fork PRs and MRs are checked out as local branch `pr-<N>`.
 
 ### List
 
@@ -183,7 +183,7 @@ grove detach --copy   # copy all symlink targets before removing
 ### Doctor
 
 ```sh
-grove doctor          # validates config, config drift, worktree paths, orphans, symlinks, port collisions, parallel edits, gh CLI
+grove doctor          # validates config, config drift, worktree paths, orphans, symlinks, port collisions, parallel edits, gh or glab CLI
 grove doctor --json   # machine-readable diagnostics
 grove doctor --fix    # repair safe, unambiguous issues, then diagnose again
 ```

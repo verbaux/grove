@@ -14,6 +14,9 @@ import (
 // stalePruneBranches completes all remote checks before any removal can begin.
 // A failure or incomplete response must never become evidence of absence.
 func stalePruneBranches(root string) (map[string]bool, map[string]bool, error) {
+	if detectReviewHost(root).name == gitlabHost.name {
+		return nil, nil, errors.New("stale check: GitLab origins are not supported yet; it needs open pull requests from GitHub")
+	}
 	if err := requireGH(); err != nil {
 		return nil, nil, fmt.Errorf("stale check: %w", err)
 	}
