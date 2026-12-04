@@ -95,8 +95,8 @@ func mustLoadConfig(t *testing.T, root string) config.Config {
 func TestSubdirCreateMapsSetupIntoSubdir(t *testing.T) {
 	_, root := setupSubdirProject(t, config.Config{
 		Symlink:     []string{"shared"},
-		AfterCreate: config.HookCommands{"pwd > hook-cwd.txt"},
-		Hooks:       &config.Hooks{After: config.EventHooks{Create: config.HookCommands{"pwd > event-cwd.txt"}}},
+		AfterCreate: config.Commands("pwd > hook-cwd.txt"),
+		Hooks:       &config.Hooks{After: config.EventHooks{Create: config.Commands("pwd > event-cwd.txt")}},
 		PortEnv:     []string{"PORT"},
 	})
 	entry, webDir := createSubdirWorktree(t, root, "web", false)
@@ -114,7 +114,7 @@ func TestSubdirCreateMapsSetupIntoSubdir(t *testing.T) {
 
 func TestSubdirDetachedCreateRunsHooksInSubdir(t *testing.T) {
 	_, root := setupSubdirProject(t, config.Config{
-		AfterDetachedCreate: config.HookCommands{"pwd > detached-cwd.txt"},
+		AfterDetachedCreate: config.Commands("pwd > detached-cwd.txt"),
 	})
 	_, webDir := createSubdirWorktree(t, root, "web", true)
 	assertFileText(t, filepath.Join(webDir, "detached-cwd.txt"), webDir)
@@ -208,7 +208,7 @@ func TestSubdirDoctorFixRepairsSymlinkInSubdir(t *testing.T) {
 
 func TestSubdirAfterReviewRunsInSubdir(t *testing.T) {
 	repo, root := setupSubdirProject(t, config.Config{
-		Hooks: &config.Hooks{After: config.EventHooks{Review: config.HookCommands{"pwd > review-cwd.txt"}}},
+		Hooks: &config.Hooks{After: config.EventHooks{Review: config.Commands("pwd > review-cwd.txt")}},
 	})
 	gitInRepo(t, repo, "branch", "feature/pr")
 	gitInRepo(t, repo, "remote", "add", "origin", repo)
@@ -248,11 +248,14 @@ func TestSubdirCreateFailsWhenBranchLacksSubdir(t *testing.T) {
 	if _, statErr := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(root))), "sub-old")); !os.IsNotExist(statErr) {
 		t.Fatalf("worktree was not rolled back, stat err: %v", statErr)
 	}
+	if branchExistsIn(t, root, "feature/old") {
+		t.Error("rollback failed: branch created by create still exists")
+	}
 }
 
 func TestSubdirMissingDirBlocksExecButNotRemove(t *testing.T) {
 	hookLog := filepath.Join(t.TempDir(), "before-remove.txt")
-	_, root := setupSubdirProject(t, config.Config{BeforeRemove: config.HookCommands{"pwd > " + hookLog}})
+	_, root := setupSubdirProject(t, config.Config{BeforeRemove: config.Commands("pwd > " + hookLog)})
 	entry, webDir := createSubdirWorktree(t, root, "web", false)
 	if err := os.RemoveAll(webDir); err != nil {
 		t.Fatal(err)
@@ -268,4 +271,59 @@ func TestSubdirMissingDirBlocksExecButNotRemove(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFileText(t, hookLog, entry.Path)
+}
+
+func TestHookCommandDirRunsInThatDirectory(t *testing.T) {
+	repo := setupIntegrationRepo(t, config.Config{
+		WorktreeDir: "../",
+		Prefix:      "hd",
+		Symlink:     []string{},
+		AfterCreate: config.HookCommands{{Run: "pwd > cwd.txt", Dir: filepath.Join("packages", "api")}},
+		Hooks:       &config.Hooks{After: config.EventHooks{Create: config.HookCommands{{Run: "pwd > event-cwd.txt", Dir: "packages"}}}},
+	})
+	if err := os.MkdirAll(filepath.Join(repo, "packages", "api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(repo, "packages", "api", "main.go"), "package main\n")
+	gitInRepo(t, repo, "add", "packages/api/main.go")
+	gitInRepo(t, repo, "commit", "-m", "add api")
+
+	entry, _ := createSubdirWorktree(t, repo, "api", false)
+	apiDir := filepath.Join(entry.Path, "packages", "api")
+	assertFileText(t, filepath.Join(apiDir, "cwd.txt"), apiDir)
+	assertFileText(t, filepath.Join(entry.Path, "packages", "event-cwd.txt"), filepath.Join(entry.Path, "packages"))
+
+	why, err := buildWhy(repo, mustLoadConfig(t, repo), "api", entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"pwd > cwd.txt (in " + filepath.Join("packages", "api") + ")"}; !slices.Equal(why.Hooks.AfterCreate, want) {
+		t.Fatalf("why afterCreate = %v, want %v", why.Hooks.AfterCreate, want)
+	}
+}
+
+func TestHookCommandMissingDirRollsBackCreate(t *testing.T) {
+	repo := setupIntegrationRepo(t, config.Config{
+		WorktreeDir: "../",
+		Prefix:      "hm",
+		Symlink:     []string{},
+		AfterCreate: config.HookCommands{{Run: "true", Dir: "missing"}},
+	})
+	createName, createFrom, createDetach, createJSON = "", "", false, false
+	if err := runCreate(createCmd, []string{"feature/miss"}); err == nil {
+		t.Fatal("create succeeded with a hook dir that does not exist")
+	}
+	s, err := state.Load(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Worktrees) != 0 {
+		t.Fatalf("state after failed create = %v, want no entries", s.Worktrees)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(repo), "hm-miss")); !os.IsNotExist(err) {
+		t.Errorf("rollback failed: worktree directory still exists, stat err: %v", err)
+	}
+	if branchExistsIn(t, repo, "feature/miss") {
+		t.Error("rollback failed: branch created by create still exists")
+	}
 }

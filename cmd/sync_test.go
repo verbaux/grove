@@ -167,7 +167,7 @@ func TestSyncRunsHooksOnlyWhenRequested(t *testing.T) {
 		WorktreeDir: "../",
 		Prefix:      "testproject",
 		Symlink:     []string{},
-		AfterCreate: config.HookCommands{"printf noisy; printf hook > hook.txt"},
+		AfterCreate: config.Commands("printf noisy; printf hook > hook.txt"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +428,7 @@ func TestSyncPreservesConcurrentProtectionChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.AfterCreate = config.HookCommands{"true"}
+	cfg.AfterCreate = config.Commands("true")
 	if _, err := syncManagedWorktree(dir, cfg, &stale, "sync-lock", entry, true, false); err != nil {
 		t.Fatal(err)
 	}

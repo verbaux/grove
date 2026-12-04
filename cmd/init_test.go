@@ -74,8 +74,8 @@ func TestApplyDetectPromptsRoutesInstallByAcceptedSymlink(t *testing.T) {
 		wantAfter    config.HookCommands
 		wantDetached config.HookCommands
 	}{
-		{"symlink accepted", "y\ny\n", []string{"node_modules"}, nil, config.HookCommands{"pnpm install"}},
-		{"symlink declined", "n\ny\n", nil, config.HookCommands{"pnpm install"}, nil},
+		{"symlink accepted", "y\ny\n", []string{"node_modules"}, nil, config.Commands("pnpm install")},
+		{"symlink declined", "n\ny\n", nil, config.Commands("pnpm install"), nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

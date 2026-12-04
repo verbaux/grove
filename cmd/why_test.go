@@ -61,8 +61,8 @@ func TestBuildWhyDetachedSkipsSymlinksAndListsDetachedHook(t *testing.T) {
 	cfg := config.Config{
 		WorktreeDir:         "wts",
 		Symlink:             []string{"node_modules"},
-		AfterCreate:         config.HookCommands{"a"},
-		AfterDetachedCreate: config.HookCommands{"d"},
+		AfterCreate:         config.Commands("a"),
+		AfterDetachedCreate: config.Commands("d"),
 	}
 	linked, err := buildWhy(root, cfg, "x", state.WorktreeEntry{Branch: "b", Path: "/p"})
 	if err != nil {
@@ -86,7 +86,7 @@ func TestWhyJSONForManagedWorktree(t *testing.T) {
 		Prefix:         "Shop",
 		PortEnv:        []string{"PORT"},
 		ComposeProject: true,
-		AfterCreate:    config.HookCommands{"true"},
+		AfterCreate:    config.Commands("true"),
 	})
 	setCreateJSONFlags(t)
 	if _, err := captureStdout(t, func() error { return runCreate(createCmd, []string{"feature/cart"}) }); err != nil {

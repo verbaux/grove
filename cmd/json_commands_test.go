@@ -153,8 +153,8 @@ func setRemoveFlags(t *testing.T, jsonOut, force, deleteBranch bool) {
 
 func TestRemoveJSONKeepsStdoutCleanAndReportsBranchDeletion(t *testing.T) {
 	cfg := baseConfig()
-	cfg.BeforeRemove = config.HookCommands{"echo noisy-before"}
-	cfg.AfterRemove = config.HookCommands{"echo noisy-after"}
+	cfg.BeforeRemove = config.Commands("echo noisy-before")
+	cfg.AfterRemove = config.Commands("echo noisy-after")
 	repo := setupIntegrationRepo(t, cfg)
 	if err := createWithFlags(t, "feature/x", "x"); err != nil {
 		t.Fatal(err)
@@ -229,7 +229,7 @@ func TestRemoveJSONOrphan(t *testing.T) {
 
 func TestRemoveJSONReportsRemovalWhenAfterRemoveFails(t *testing.T) {
 	cfg := baseConfig()
-	cfg.AfterRemove = config.HookCommands{"exit 1"}
+	cfg.AfterRemove = config.Commands("exit 1")
 	repo := setupIntegrationRepo(t, cfg)
 	if err := createWithFlags(t, "feature/x", "x"); err != nil {
 		t.Fatal(err)

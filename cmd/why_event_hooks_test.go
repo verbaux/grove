@@ -15,8 +15,8 @@ func TestWhyListsEventHooks(t *testing.T) {
 		Prefix:      "why",
 		Symlink:     []string{},
 		Hooks: &config.Hooks{
-			Before: config.EventHooks{Create: config.HookCommands{"true"}},
-			After:  config.EventHooks{Review: config.HookCommands{"true", "echo b"}},
+			Before: config.EventHooks{Create: config.Commands("true")},
+			After:  config.EventHooks{Review: config.Commands("true", "echo b")},
 		},
 	})
 	setCreateJSONFlags(t)

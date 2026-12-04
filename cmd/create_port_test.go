@@ -42,7 +42,7 @@ func TestCreateSkipsListeningPort(t *testing.T) {
 		WorktreeDir: "wts",
 		Prefix:      "p",
 		PortRange:   &config.PortRange{Min: min, Max: max},
-		AfterCreate: []string{`echo "$GROVE_PORT" > hook-port`},
+		AfterCreate: config.Commands(`echo "$GROVE_PORT" > hook-port`),
 	})
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "calls")

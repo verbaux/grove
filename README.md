@@ -836,7 +836,7 @@ Project config, lives in the repo root.
 | `symlink`             | `[]`               | File/directory paths or glob patterns to symlink from the main worktree |
 | `copyDirs`            | `[]`               | File/directory paths or glob patterns to copy for a warm start |
 | `copyDirsOnDetach`    | `true`             | Copy `copyDirs` during `grove create --detach`; set `false` for a clean dependency boundary |
-| `afterCreate`         | `""`               | Shell command(s) to run after setup — string or array (see below) |
+| `afterCreate`         | `""`               | Shell command(s) to run after setup — string, object with `run` and `dir`, or an array (see below) |
 | `afterDetachedCreate` | `""`               | Shell command(s) to run before `afterCreate` when `--detach` is passed (string or array) |
 | `hooks`               | none               | Commands that run before and after `create`, `review`, and `remove` (see Event hooks) |
 | `beforeRemove`        | `""`               | Shell command(s) to run before removing a managed worktree (string or array) |
@@ -922,6 +922,19 @@ Or an array of commands — run sequentially, fail-fast:
 ```
 
 Each command runs in the worktree directory via `sh -c` (in the matching subdirectory when [the config is in a subdirectory](#config-in-a-subdirectory)), so pipes, `&&`, subshells all work. The `$GROVE_*` env vars are available in every command.
+
+To run a command in one package of a monorepo, write it as an object with `dir`. `dir` is relative to the directory the hook runs in, and must be a relative path without `..`:
+
+```json
+{
+  "afterCreate": [
+    "pnpm install",
+    { "run": "pnpm prisma generate", "dir": "packages/api" }
+  ]
+}
+```
+
+Every hook key, including the `hooks` block, accepts this form. If `dir` does not exist in the worktree, the command fails like any other failing command. `grove why` shows such a command as `pnpm prisma generate (in packages/api)`.
 
 ### Remove hooks
 

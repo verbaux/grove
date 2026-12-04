@@ -412,8 +412,8 @@ func TestSyncDryRunListsHooksWithoutRunningThem(t *testing.T) {
 	cfg := config.Config{WorktreeDir: "../", Prefix: "testproject", Symlink: []string{}}
 	dir := setupIntegrationRepo(t, cfg)
 	entry := createSyncTestWorktree(t, dir, "api", true)
-	cfg.AfterCreate = config.HookCommands{"touch first.txt", "touch second.txt"}
-	cfg.AfterDetachedCreate = config.HookCommands{"touch detached.txt"}
+	cfg.AfterCreate = config.Commands("touch first.txt", "touch second.txt")
+	cfg.AfterDetachedCreate = config.Commands("touch detached.txt")
 	if err := config.Save(dir, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +425,7 @@ func TestSyncDryRunListsHooksWithoutRunningThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := decodeJSON[syncPlan](t, out)
-	if !reflect.DeepEqual(plan.HooksToRun, []string(cfg.AfterCreate)) {
+	if !reflect.DeepEqual(plan.HooksToRun, cfg.AfterCreate.Strings()) {
 		t.Fatalf("HooksToRun = %v", plan.HooksToRun)
 	}
 	if !plan.ConfigHash.Changes || plan.Mode != (syncChange{Current: "detached", Planned: "attached", Changes: true}) {

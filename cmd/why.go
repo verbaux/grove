@@ -144,18 +144,18 @@ func buildWhy(root string, cfg config.Config, alias string, entry state.Worktree
 	}
 
 	hooks := whyHooks{
-		AfterCreate:  append([]string{}, cfg.AfterCreate...),
-		BeforeRemove: append([]string{}, cfg.BeforeRemove...),
-		AfterRemove:  append([]string{}, cfg.AfterRemove...),
+		AfterCreate:  cfg.AfterCreate.Strings(),
+		BeforeRemove: cfg.BeforeRemove.Strings(),
+		AfterRemove:  cfg.AfterRemove.Strings(),
 	}
 	if entry.Detached {
-		hooks.AfterDetachedCreate = append([]string{}, cfg.AfterDetachedCreate...)
+		hooks.AfterDetachedCreate = cfg.AfterDetachedCreate.Strings()
 	}
 	eventHooks := map[string][]string{}
 	for _, key := range whyEventHookKeys() {
 		phase, event, _ := strings.Cut(key, ".")
 		if commands := cfg.HooksFor(phase, event); len(commands) > 0 {
-			eventHooks[key] = append([]string{}, commands...)
+			eventHooks[key] = commands.Strings()
 		}
 	}
 	return whyResult{

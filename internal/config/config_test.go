@@ -24,7 +24,7 @@ func TestSaveAndLoad(t *testing.T) {
 		WorktreeDir: "../",
 		Prefix:      "myproject",
 		Symlink:     []string{"node_modules", ".yarn"},
-		AfterCreate: HookCommands{"make setup"},
+		AfterCreate: Commands("make setup"),
 	}
 
 	if err := Save(dir, want); err != nil {
@@ -343,7 +343,7 @@ func TestHookCommandsUnmarshalString(t *testing.T) {
 	if err := json.Unmarshal([]byte(`"npm install"`), &a); err != nil {
 		t.Fatal(err)
 	}
-	if len(a) != 1 || a[0] != "npm install" {
+	if len(a) != 1 || a[0].Run != "npm install" {
 		t.Errorf("got %v, want [npm install]", a)
 	}
 }
@@ -353,7 +353,7 @@ func TestHookCommandsUnmarshalArray(t *testing.T) {
 	if err := json.Unmarshal([]byte(`["npm ci","npm run build"]`), &a); err != nil {
 		t.Fatal(err)
 	}
-	if len(a) != 2 || a[0] != "npm ci" || a[1] != "npm run build" {
+	if len(a) != 2 || a[0].Run != "npm ci" || a[1].Run != "npm run build" {
 		t.Errorf("got %v, want [npm ci, npm run build]", a)
 	}
 }
@@ -369,7 +369,7 @@ func TestHookCommandsUnmarshalEmpty(t *testing.T) {
 }
 
 func TestHookCommandsMarshalSingle(t *testing.T) {
-	a := HookCommands{"npm install"}
+	a := Commands("npm install")
 	data, err := json.Marshal(a)
 	if err != nil {
 		t.Fatal(err)
@@ -380,7 +380,7 @@ func TestHookCommandsMarshalSingle(t *testing.T) {
 }
 
 func TestHookCommandsMarshalArray(t *testing.T) {
-	a := HookCommands{"a", "b"}
+	a := Commands("a", "b")
 	data, err := json.Marshal(a)
 	if err != nil {
 		t.Fatal(err)
@@ -391,7 +391,7 @@ func TestHookCommandsMarshalArray(t *testing.T) {
 }
 
 func TestHookCommandsMarshalEmpty(t *testing.T) {
-	a := HookCommands{}
+	a := Commands()
 	data, err := json.Marshal(a)
 	if err != nil {
 		t.Fatal(err)
@@ -407,7 +407,7 @@ func TestSetupHashStableAcrossNonSetupFields(t *testing.T) {
 		WorktreeDir: "../",
 		Prefix:      "project",
 		Symlink:     []string{"node_modules"},
-		AfterCreate: HookCommands{"npm install"},
+		AfterCreate: Commands("npm install"),
 		Editor:      "code",
 	}
 	changedNonSetup := base
@@ -512,7 +512,7 @@ func TestConfigBackwardCompatString(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.AfterCreate) != 1 || got.AfterCreate[0] != "npm install" {
+	if len(got.AfterCreate) != 1 || got.AfterCreate[0].Run != "npm install" {
 		t.Errorf("got %v", got.AfterCreate)
 	}
 }
@@ -542,10 +542,10 @@ func TestRemoveHooksLoadStringOrArray(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.BeforeRemove) != 1 || got.BeforeRemove[0] != "npm run stop" {
+	if len(got.BeforeRemove) != 1 || got.BeforeRemove[0].Run != "npm run stop" {
 		t.Fatalf("beforeRemove = %v", got.BeforeRemove)
 	}
-	if len(got.AfterRemove) != 2 || got.AfterRemove[0] != "docker compose down" || got.AfterRemove[1] != "rm -rf /tmp/x" {
+	if len(got.AfterRemove) != 2 || got.AfterRemove[0].Run != "docker compose down" || got.AfterRemove[1].Run != "rm -rf /tmp/x" {
 		t.Fatalf("afterRemove = %v", got.AfterRemove)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/verbaux/grove/internal/config"
@@ -27,7 +28,7 @@ func runEventHooks(cfg config.Config, phase, event, dir string, env []string, pr
 		if !quiet {
 			fmt.Fprintf(stdout, "  running %s [%d/%d]: %s\n", name, i+1, len(commands), command)
 		}
-		if err := runShellIO(command, dir, env, stdout, os.Stderr); err != nil {
+		if err := runShellIO(command.Run, filepath.Join(dir, command.Dir), env, stdout, os.Stderr); err != nil {
 			return fmt.Errorf("%s command %d failed: %w", name, i+1, err)
 		}
 	}

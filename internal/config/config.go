@@ -1,16 +1,19 @@
 package config
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -39,25 +42,97 @@ type PortRange struct {
 	Max int `json:"max"`
 }
 
+// HookCommand is one shell command of a hook. JSON accepts a string or an
+// object with "run" and an optional "dir".
+type HookCommand struct {
+	Run string `json:"run"`
+	// Dir is where the command runs, relative to the directory the hook
+	// uses when Dir is empty.
+	Dir string `json:"dir,omitempty"`
+}
+
+// String returns Run, followed by Dir when it is set.
+func (c HookCommand) String() string {
+	if c.Dir == "" {
+		return c.Run
+	}
+	return c.Run + " (in " + c.Dir + ")"
+}
+
+func (c *HookCommand) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		*c = HookCommand{Run: s}
+		return nil
+	}
+	type plain HookCommand
+	var p plain
+	if err := decodeStrict(data, &p); err != nil {
+		return errors.New(`hook command must be a string or an object with "run" and optional "dir"`)
+	}
+	if p.Run == "" {
+		return errors.New(`hook command object needs a non-empty "run"`)
+	}
+	*c = HookCommand(p)
+	return nil
+}
+
+// MarshalJSON writes a command without Dir as a plain string, so configs
+// and setup hashes stay as they were before Dir existed.
+func (c HookCommand) MarshalJSON() ([]byte, error) {
+	if c.Dir == "" {
+		return json.Marshal(c.Run)
+	}
+	type plain HookCommand
+	return json.Marshal(plain(c))
+}
+
 // HookCommands is a list of shell commands run by lifecycle hooks.
-// JSON accepts either a single string or an array.
-type HookCommands []string
+// JSON accepts a single command or an array of them.
+type HookCommands []HookCommand
+
+// Commands returns hook commands that run in the hook's default directory.
+func Commands(runs ...string) HookCommands {
+	out := make(HookCommands, len(runs))
+	for i, r := range runs {
+		out[i] = HookCommand{Run: r}
+	}
+	return out
+}
+
+// Strings returns each command as String formats it.
+func (h HookCommands) Strings() []string {
+	out := make([]string, 0, len(h))
+	for _, c := range h {
+		out = append(out, c.String())
+	}
+	return out
+}
 
 func (h *HookCommands) UnmarshalJSON(data []byte) error {
 	var s string
-	if err := json.Unmarshal(data, &s); err == nil {
-		if s == "" {
-			*h = nil
-		} else {
-			*h = HookCommands{s}
-		}
+	if err := json.Unmarshal(data, &s); err == nil && s == "" {
+		*h = nil
 		return nil
 	}
-	var arr []string
-	if err := json.Unmarshal(data, &arr); err != nil {
-		return errors.New("hook command must be a string or array of strings")
+	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && trimmed[0] == '[' {
+		var arr []HookCommand
+		if err := json.Unmarshal(data, &arr); err != nil {
+			return err
+		}
+		for _, c := range arr {
+			if c.Run == "" {
+				return errors.New("hook command array must not contain an empty command")
+			}
+		}
+		*h = HookCommands(arr)
+		return nil
 	}
-	*h = HookCommands(arr)
+	var one HookCommand
+	if err := json.Unmarshal(data, &one); err != nil {
+		return err
+	}
+	*h = HookCommands{one}
 	return nil
 }
 
@@ -68,7 +143,31 @@ func (h HookCommands) MarshalJSON() ([]byte, error) {
 	if len(h) == 1 {
 		return json.Marshal(h[0])
 	}
-	return json.Marshal([]string(h))
+	return json.Marshal([]HookCommand(h))
+}
+
+// validateHookDirs rejects a Dir that is absolute or contains "..". The
+// check is lexical: a symlink in Dir is followed when the command runs.
+func (c Config) validateHookDirs() error {
+	lists := map[string]HookCommands{
+		"afterCreate":         c.AfterCreate,
+		"afterDetachedCreate": c.AfterDetachedCreate,
+		"beforeRemove":        c.BeforeRemove,
+		"afterRemove":         c.AfterRemove,
+	}
+	for _, phase := range []string{HookBefore, HookAfter} {
+		for _, event := range []string{EventCreate, EventReview, EventRemove} {
+			lists["hooks."+phase+"."+event] = c.HooksFor(phase, event)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(lists)) {
+		for _, cmd := range lists[key] {
+			if cmd.Dir != "" && !filepath.IsLocal(cmd.Dir) {
+				return fmt.Errorf(".groverc.json: %s: dir %q must be a relative path without \"..\"", key, cmd.Dir)
+			}
+		}
+	}
+	return nil
 }
 
 // Config maps directly to .groverc.json.
@@ -210,20 +309,20 @@ func expandPaths(root string, patterns []string) (PathExpansion, error) {
 }
 
 type setupFingerprint struct {
-	WorktreeDir          string   `json:"worktreeDir"`
-	Prefix               string   `json:"prefix"`
-	Symlink              []string `json:"symlink"`
-	CopyDirs             []string `json:"copyDirs"`
-	SkipCopyDirsOnDetach bool     `json:"skipCopyDirsOnDetach,omitempty"`
-	AfterCreate          []string `json:"afterCreate"`
-	AfterDetachedCreate  []string `json:"afterDetachedCreate"`
-	BeforeRemove         []string `json:"beforeRemove"`
-	AfterRemove          []string `json:"afterRemove"`
-	PortMin              int      `json:"portMin"`
-	PortEnv              []string `json:"portEnv,omitempty"`
-	ComposeProject       bool     `json:"composeProject,omitempty"`
-	PortMax              int      `json:"portMax"`
-	Hooks                *Hooks   `json:"hooks,omitempty"`
+	WorktreeDir          string        `json:"worktreeDir"`
+	Prefix               string        `json:"prefix"`
+	Symlink              []string      `json:"symlink"`
+	CopyDirs             []string      `json:"copyDirs"`
+	SkipCopyDirsOnDetach bool          `json:"skipCopyDirsOnDetach,omitempty"`
+	AfterCreate          []HookCommand `json:"afterCreate"`
+	AfterDetachedCreate  []HookCommand `json:"afterDetachedCreate"`
+	BeforeRemove         []HookCommand `json:"beforeRemove"`
+	AfterRemove          []HookCommand `json:"afterRemove"`
+	PortMin              int           `json:"portMin"`
+	PortEnv              []string      `json:"portEnv,omitempty"`
+	ComposeProject       bool          `json:"composeProject,omitempty"`
+	PortMax              int           `json:"portMax"`
+	Hooks                *Hooks        `json:"hooks,omitempty"`
 }
 
 // DefaultPortMin, DefaultPortMax — fallback range when cfg.PortRange is nil.
@@ -264,10 +363,10 @@ func SetupHash(c Config) (string, error) {
 		Symlink:              copyStringSlice(c.Symlink),
 		CopyDirs:             copyStringSlice(c.CopyDirs),
 		SkipCopyDirsOnDetach: !c.ShouldCopyDirs(true),
-		AfterCreate:          copyStringSlice([]string(c.AfterCreate)),
-		AfterDetachedCreate:  copyStringSlice([]string(c.AfterDetachedCreate)),
-		BeforeRemove:         copyStringSlice([]string(c.BeforeRemove)),
-		AfterRemove:          copyStringSlice([]string(c.AfterRemove)),
+		AfterCreate:          copyHookCommands(c.AfterCreate),
+		AfterDetachedCreate:  copyHookCommands(c.AfterDetachedCreate),
+		BeforeRemove:         copyHookCommands(c.BeforeRemove),
+		AfterRemove:          copyHookCommands(c.AfterRemove),
 		PortEnv:              copyStringSlice(c.PortEnv),
 		ComposeProject:       c.ComposeProject,
 		PortMin:              minPort,
@@ -280,6 +379,12 @@ func SetupHash(c Config) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+// copyHookCommands returns an empty, non-nil slice for no commands, so the
+// hash input matches the one from before HookCommand existed.
+func copyHookCommands(in HookCommands) []HookCommand {
+	return append([]HookCommand{}, in...)
 }
 
 func copyStringSlice(in []string) []string {
@@ -320,6 +425,9 @@ func Load(dir string) (Config, error) {
 	// Reject instead of treating a negative cap as "no limit": the setting exists to stop runaway creation.
 	if cfg.MaxWorktrees < 0 {
 		return Config{}, fmt.Errorf(".groverc.json: maxWorktrees must be 0 or greater, got %d", cfg.MaxWorktrees)
+	}
+	if err := cfg.validateHookDirs(); err != nil {
+		return Config{}, err
 	}
 
 	return cfg, nil

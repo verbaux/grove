@@ -100,7 +100,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 
 	afterCreateInput := prompt("Command to run after creating worktree (leave empty for none) []", "")
 	if afterCreateInput != "" {
-		cfg.AfterCreate = config.HookCommands{afterCreateInput}
+		cfg.AfterCreate = config.Commands(afterCreateInput)
 	}
 
 	cfg = applyDetectPrompts(cwd, cfg)
@@ -125,7 +125,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 		fmt.Printf("  Port range:   %d-%d\n", cfg.PortRange.Min, cfg.PortRange.Max)
 	}
 	if len(cfg.AfterCreate) > 0 {
-		fmt.Printf("  After create: %s\n", strings.Join(cfg.AfterCreate, ", "))
+		fmt.Printf("  After create: %s\n", strings.Join(cfg.AfterCreate.Strings(), ", "))
 	}
 	agentsAnswer := prompt("Create AGENTS.md with AI coding agent instructions? [Y/n]", "y")
 	if strings.ToLower(agentsAnswer) != "n" {
@@ -183,9 +183,9 @@ func applyDetectPrompts(root string, cfg config.Config) config.Config {
 		case detect.KindCopyDir:
 			cfg.CopyDirs = append(cfg.CopyDirs, s.Value)
 		case detect.KindAfterCreate:
-			cfg.AfterCreate = append(cfg.AfterCreate, s.Value)
+			cfg.AfterCreate = append(cfg.AfterCreate, config.HookCommand{Run: s.Value})
 		case detect.KindAfterDetachedCreate:
-			cfg.AfterDetachedCreate = append(cfg.AfterDetachedCreate, s.Value)
+			cfg.AfterDetachedCreate = append(cfg.AfterDetachedCreate, config.HookCommand{Run: s.Value})
 		}
 	}
 	return cfg
@@ -199,14 +199,14 @@ func configCoversSuggestion(cfg config.Config, s detect.Suggestion) bool {
 		return pathPatternsCover(cfg.CopyDirs, s.Value)
 	case detect.KindAfterCreate:
 		for _, c := range cfg.AfterCreate {
-			if strings.Contains(c, s.Value) {
+			if strings.Contains(c.Run, s.Value) {
 				return true
 			}
 		}
 		return false
 	case detect.KindAfterDetachedCreate:
 		for _, c := range cfg.AfterDetachedCreate {
-			if strings.Contains(c, s.Value) {
+			if strings.Contains(c.Run, s.Value) {
 				return true
 			}
 		}

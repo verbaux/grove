@@ -186,7 +186,7 @@ func TestCreateRollbackOnAfterCreateFailure(t *testing.T) {
 		WorktreeDir: "../",
 		Prefix:      "testproject",
 		Symlink:     []string{},
-		AfterCreate: config.HookCommands{"exit 1"}, // always fails
+		AfterCreate: config.Commands("exit 1"), // always fails
 	})
 
 	// Reset package-level flags so we get a clean state
@@ -224,7 +224,7 @@ func TestCreateRollbackKeepsPreexistingBranch(t *testing.T) {
 		WorktreeDir: "../",
 		Prefix:      "testproject",
 		Symlink:     []string{},
-		AfterCreate: config.HookCommands{"exit 1"},
+		AfterCreate: config.Commands("exit 1"),
 	})
 	c := exec.Command("git", "branch", "feature/existing")
 	c.Dir = dir

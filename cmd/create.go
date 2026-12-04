@@ -310,7 +310,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 			if !quiet {
 				fmt.Printf("  running afterDetachedCreate [%d/%d]: %s\n", i+1, len(cfg.AfterDetachedCreate), command)
 			}
-			if err := runShellIO(command, setupDir, hookEnv, hookStdout, os.Stderr); err != nil {
+			if err := runShellIO(command.Run, filepath.Join(setupDir, command.Dir), hookEnv, hookStdout, os.Stderr); err != nil {
 				setupErr = fmt.Errorf("afterDetachedCreate command %d failed: %w", i+1, err)
 				return result, setupErr
 			}
@@ -324,7 +324,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		if !quiet {
 			fmt.Printf("  running [%d/%d]: %s\n", i+1, len(cfg.AfterCreate), command)
 		}
-		if err := runShellIO(command, setupDir, hookEnv, hookStdout, os.Stderr); err != nil {
+		if err := runShellIO(command.Run, filepath.Join(setupDir, command.Dir), hookEnv, hookStdout, os.Stderr); err != nil {
 			setupErr = fmt.Errorf("afterCreate command %d failed: %w", i+1, err)
 			return result, setupErr
 		}

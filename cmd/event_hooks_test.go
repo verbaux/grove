@@ -35,9 +35,9 @@ func hookConfig(log string, hooks config.Hooks) config.Config {
 		WorktreeDir:  "../",
 		Prefix:       "hooks",
 		Symlink:      []string{},
-		AfterCreate:  config.HookCommands{logHook(log, "legacy-after-create")},
-		BeforeRemove: config.HookCommands{logHook(log, "legacy-before-remove")},
-		AfterRemove:  config.HookCommands{logHook(log, "legacy-after-remove")},
+		AfterCreate:  config.Commands(logHook(log, "legacy-after-create")),
+		BeforeRemove: config.Commands(logHook(log, "legacy-before-remove")),
+		AfterRemove:  config.Commands(logHook(log, "legacy-after-remove")),
 		Hooks:        &hooks,
 	}
 }
@@ -49,8 +49,8 @@ func branchExists(dir, branch string) bool {
 func TestCreateRunsEventHooksAroundLegacyHooks(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
-		Before: config.EventHooks{Create: config.HookCommands{logHook(log, "before-create")}},
-		After:  config.EventHooks{Create: config.HookCommands{logHook(log, "after-create")}},
+		Before: config.EventHooks{Create: config.Commands(logHook(log, "before-create"))},
+		After:  config.EventHooks{Create: config.Commands(logHook(log, "after-create"))},
 	}))
 
 	if err := createWithFlags(t, "feature/x", "x"); err != nil {
@@ -71,7 +71,7 @@ func TestCreateRunsEventHooksAroundLegacyHooks(t *testing.T) {
 func TestBeforeCreateFailureStopsBeforeAnyChange(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
-		Before: config.EventHooks{Create: config.HookCommands{"exit 3"}},
+		Before: config.EventHooks{Create: config.Commands("exit 3")},
 	}))
 
 	err := createWithFlags(t, "feature/x", "x")
@@ -90,7 +90,7 @@ func TestBeforeCreateFailureStopsBeforeAnyChange(t *testing.T) {
 func TestAfterCreateEventHookFailureRollsBack(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
-		After: config.EventHooks{Create: config.HookCommands{"exit 1"}},
+		After: config.EventHooks{Create: config.Commands("exit 1")},
 	}))
 
 	if err := createWithFlags(t, "feature/x", "x"); err == nil {
@@ -108,8 +108,8 @@ func TestAfterCreateEventHookFailureRollsBack(t *testing.T) {
 func TestRemoveRunsEventHooksAfterLegacyHooksAndBeforeCanBlock(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	cfg := hookConfig(log, config.Hooks{
-		Before: config.EventHooks{Remove: config.HookCommands{logHook(log, "before-remove")}},
-		After:  config.EventHooks{Remove: config.HookCommands{logHook(log, "after-remove")}},
+		Before: config.EventHooks{Remove: config.Commands(logHook(log, "before-remove"))},
+		After:  config.EventHooks{Remove: config.Commands(logHook(log, "after-remove"))},
 	})
 	dir := setupIntegrationRepo(t, cfg)
 	if err := createWithFlags(t, "feature/x", "x"); err != nil {
@@ -123,7 +123,7 @@ func TestRemoveRunsEventHooksAfterLegacyHooksAndBeforeCanBlock(t *testing.T) {
 	target := managedRemoveTarget{Alias: "x", Branch: entry.Branch, Path: entry.Path, Port: entry.Port}
 
 	blocked := cfg
-	blocked.Hooks = &config.Hooks{Before: config.EventHooks{Remove: config.HookCommands{"exit 1"}}}
+	blocked.Hooks = &config.Hooks{Before: config.EventHooks{Remove: config.Commands("exit 1")}}
 	if removed, err := removeManagedWorktree(dir, blocked, &s, target, false); err == nil || removed {
 		t.Fatalf("before.remove failure must block removal: removed=%v err=%v", removed, err)
 	}
@@ -168,10 +168,10 @@ func stubGH(t *testing.T, dir, cross string) {
 func TestReviewRunsCreateHooksThenReviewHooksWithPR(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
-		Before: config.EventHooks{Review: config.HookCommands{logHook(log, "before-review")}},
+		Before: config.EventHooks{Review: config.Commands(logHook(log, "before-review"))},
 		After: config.EventHooks{
-			Create: config.HookCommands{logHook(log, "after-create")},
-			Review: config.HookCommands{logHook(log, "after-review")},
+			Create: config.Commands(logHook(log, "after-create")),
+			Review: config.Commands(logHook(log, "after-review")),
 		},
 	}))
 	stubGH(t, dir, "false")
@@ -194,7 +194,7 @@ func TestReviewRunsCreateHooksThenReviewHooksWithPR(t *testing.T) {
 func TestBeforeReviewFailureStopsBeforeFetch(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
-		Before: config.EventHooks{Review: config.HookCommands{"exit 1"}},
+		Before: config.EventHooks{Review: config.Commands("exit 1")},
 	}))
 	stubGH(t, dir, "true")
 
@@ -214,7 +214,7 @@ func TestBeforeReviewFailureStopsBeforeFetch(t *testing.T) {
 func TestAfterReviewFailureKeepsWorktree(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
-		After: config.EventHooks{Review: config.HookCommands{"exit 1"}},
+		After: config.EventHooks{Review: config.Commands("exit 1")},
 	}))
 	stubGH(t, dir, "false")
 
@@ -234,7 +234,7 @@ func TestAfterReviewFailureKeepsWorktree(t *testing.T) {
 
 func TestAfterRemoveEventHookFailureReportsErrorAfterRemoval(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
-	cfg := hookConfig(log, config.Hooks{After: config.EventHooks{Remove: config.HookCommands{"exit 1"}}})
+	cfg := hookConfig(log, config.Hooks{After: config.EventHooks{Remove: config.Commands("exit 1")}})
 	dir := setupIntegrationRepo(t, cfg)
 	if err := createWithFlags(t, "feature/x", "x"); err != nil {
 		t.Fatal(err)
@@ -258,7 +258,7 @@ func TestAfterRemoveEventHookFailureReportsErrorAfterRemoval(t *testing.T) {
 func TestReviewChecksAliasBeforeRunningBeforeReview(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
-		Before: config.EventHooks{Review: config.HookCommands{logHook(log, "before-review")}},
+		Before: config.EventHooks{Review: config.Commands(logHook(log, "before-review"))},
 	}))
 	if err := createWithFlags(t, "feature/other", "pr-7"); err != nil {
 		t.Fatal(err)

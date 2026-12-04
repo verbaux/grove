@@ -262,7 +262,7 @@ func TestCleanReturnsOrphanDiscoveryErrorWithoutHidingDiagnostic(t *testing.T) {
 	setupIntegrationRepo(t, config.Config{
 		WorktreeDir: "../",
 		Prefix:      "testproject",
-		AfterRemove: config.HookCommands{"mv .git .git-hidden"},
+		AfterRemove: config.Commands("mv .git .git-hidden"),
 	})
 	createName, createFrom, createDetach = "break-git", "", false
 	if err := runCreate(createCmd, []string{"feature/break-git"}); err != nil {
@@ -313,12 +313,12 @@ func TestRemoveRunsLifecycleHooks(t *testing.T) {
 		WorktreeDir: "../",
 		Prefix:      "testproject",
 		Symlink:     []string{},
-		BeforeRemove: config.HookCommands{
+		BeforeRemove: config.Commands(
 			`printf "before:%s:%s:%s:%s" "$GROVE_ALIAS" "$GROVE_BRANCH" "$GROVE_PORT" "$(pwd)" > "$(dirname "$GROVE_PATH")/before-$GROVE_ALIAS.txt"`,
-		},
-		AfterRemove: config.HookCommands{
+		),
+		AfterRemove: config.Commands(
 			`printf "after:%s:%s:%s:%s" "$GROVE_ALIAS" "$GROVE_BRANCH" "$GROVE_PORT" "$(pwd)" > "$(dirname "$GROVE_PATH")/after-$GROVE_ALIAS.txt"`,
-		},
+		),
 	})
 	createName, createFrom, createDetach = "", "", false
 	if err := runCreate(createCmd, []string{"feature/hooked-remove"}); err != nil {
@@ -364,9 +364,9 @@ func TestRemoveManagedDirtyWorktreeRequiresConfirmation(t *testing.T) {
 			root := setupIntegrationRepo(t, config.Config{
 				WorktreeDir: "../",
 				Prefix:      "testproject",
-				BeforeRemove: config.HookCommands{
+				BeforeRemove: config.Commands(
 					`touch "$(dirname "$GROVE_PATH")/before-dirty-remove-marker"`,
-				},
+				),
 			})
 			createName, createFrom, createDetach = "dirty-remove", "", false
 			if err := runCreate(createCmd, []string{"feature/dirty-remove"}); err != nil {
@@ -575,7 +575,7 @@ func TestBeforeRemoveFailureBlocksRemoval(t *testing.T) {
 		WorktreeDir:  "../",
 		Prefix:       "testproject",
 		Symlink:      []string{},
-		BeforeRemove: config.HookCommands{"exit 7"},
+		BeforeRemove: config.Commands("exit 7"),
 	})
 	createName, createFrom, createDetach = "", "", false
 	if err := runCreate(createCmd, []string{"feature/keep-me"}); err != nil {
@@ -612,9 +612,9 @@ func TestSubmodulePreflightBlocksBeforeRemoveHook(t *testing.T) {
 	dir := setupIntegrationRepo(t, config.Config{
 		WorktreeDir: "../",
 		Prefix:      "testproject",
-		BeforeRemove: config.HookCommands{
+		BeforeRemove: config.Commands(
 			`touch "$(dirname "$GROVE_PATH")/before-submodule-marker"`,
-		},
+		),
 	})
 	submodule := t.TempDir()
 	commands := []struct {
@@ -1084,7 +1084,7 @@ func TestRemoveDeleteBranchAfterRemoveHookFailure(t *testing.T) {
 		WorktreeDir: "../",
 		Prefix:      "testproject",
 		Symlink:     []string{},
-		AfterRemove: config.HookCommands{"exit 1"},
+		AfterRemove: config.Commands("exit 1"),
 	})
 	branch := "feature/hook-delete-branch"
 	path := createManagedRemoveTestWorktree(t, root, "hook-delete-branch", branch, false)

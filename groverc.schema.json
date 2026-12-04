@@ -7,10 +7,24 @@
   "additionalProperties": false,
   "definitions": {
     "command": {
-      "description": "A single shell command, or an array of commands run sequentially (fail-fast).",
+      "description": "A single shell command, or an array of commands run sequentially (fail-fast). A command is a string, or an object whose 'dir' names the subdirectory it runs in.",
+      "oneOf": [
+        { "$ref": "#/definitions/commandItem" },
+        { "type": "array", "items": { "$ref": "#/definitions/commandItem" } }
+      ]
+    },
+    "commandItem": {
       "oneOf": [
         { "type": "string" },
-        { "type": "array", "items": { "type": "string" } }
+        {
+          "type": "object",
+          "properties": {
+            "run": { "type": "string", "minLength": 1, "description": "Shell command run via sh -c." },
+            "dir": { "type": "string", "description": "Directory to run in, relative to the directory the hook runs in. Must be a relative path without '..'." }
+          },
+          "required": ["run"],
+          "additionalProperties": false
+        }
       ]
     }
   },

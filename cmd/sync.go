@@ -314,10 +314,10 @@ func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias s
 		}
 		env := groveEnv(cfg, alias, entry.Branch, entry.Path, entry.Port)
 		for i, command := range cfg.AfterCreate {
-			if err := runShellIO(command, dir, env, hookStdout, os.Stderr); err != nil {
+			if err := runShellIO(command.Run, filepath.Join(dir, command.Dir), env, hookStdout, os.Stderr); err != nil {
 				return result, fmt.Errorf("afterCreate command %d failed: %w", i+1, err)
 			}
-			result.RanHooks = append(result.RanHooks, command)
+			result.RanHooks = append(result.RanHooks, command.String())
 		}
 	}
 

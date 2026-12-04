@@ -26,7 +26,7 @@ Config fields:
 | `copyDirsOnDetach` | Whether detached creates copy `copyDirs` (default `true`; set `false` when cached artifacts may be incompatible) |
 | `afterCreate` | Hook command — string OR array (fail-fast sequential) |
 | `afterDetachedCreate` | Hook run before `afterCreate` when `--detach` is passed (string OR array) |
-| `hooks` | `before`/`after` commands for `create`, `review`, `remove` (string or array), run alongside the keys below. Commands get `$GROVE_EVENT`; review runs also get `$GROVE_PR`. A failing `before` hook stops the command before any change; a failing `after.create` rolls back the worktree, a failing `after.review` keeps it. Sync and orphan cleanup run none |
+| `hooks` | `before`/`after` commands for `create`, `review`, `remove` (string or array; any command can be `{"run": ..., "dir": "packages/api"}` to run in a subdirectory), run alongside the keys below. Commands get `$GROVE_EVENT`; review runs also get `$GROVE_PR`. A failing `before` hook stops the command before any change; a failing `after.create` rolls back the worktree, a failing `after.review` keeps it. Sync and orphan cleanup run none |
 | `beforeRemove` | Hook run before managed worktree removal; failure stops removal |
 | `afterRemove` | Hook run after managed worktree removal and state update |
 | `portRange` | `{min, max}` for per-worktree port assignment (default 3001–3999) |

@@ -206,9 +206,9 @@ func mergeSuggestions(cfg config.Config, pending []detect.Suggestion) config.Con
 		case detect.KindCopyDir:
 			out.CopyDirs = append(out.CopyDirs, s.Value)
 		case detect.KindAfterCreate:
-			out.AfterCreate = append(out.AfterCreate, s.Value)
+			out.AfterCreate = append(out.AfterCreate, config.HookCommand{Run: s.Value})
 		case detect.KindAfterDetachedCreate:
-			out.AfterDetachedCreate = append(out.AfterDetachedCreate, s.Value)
+			out.AfterDetachedCreate = append(out.AfterDetachedCreate, config.HookCommand{Run: s.Value})
 		}
 	}
 	return out

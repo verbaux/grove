@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -349,7 +350,7 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 func runLifecycleHook(name string, commands config.HookCommands, dir string, env []string) error {
 	for i, command := range commands {
 		fmt.Fprintf(removeOut(), "  running %s [%d/%d]: %s\n", name, i+1, len(commands), command)
-		if err := runShellIO(command, dir, env, removeOut(), os.Stderr); err != nil {
+		if err := runShellIO(command.Run, filepath.Join(dir, command.Dir), env, removeOut(), os.Stderr); err != nil {
 			return fmt.Errorf("%s command %d failed: %w", name, i+1, err)
 		}
 	}

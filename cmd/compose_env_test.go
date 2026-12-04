@@ -35,7 +35,7 @@ func TestCreateSetsComposeProjectAndPortEnv(t *testing.T) {
 		Prefix:         "Shop",
 		PortEnv:        []string{"PORT"},
 		ComposeProject: true,
-		AfterCreate:    []string{`echo "$COMPOSE_PROJECT_NAME" > hook-compose`},
+		AfterCreate:    config.Commands(`echo "$COMPOSE_PROJECT_NAME" > hook-compose`),
 	})
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("PORT=3000\nHOST=x\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -214,8 +214,8 @@ func TestReviewAndRemoveHooksGetComposeProject(t *testing.T) {
 		Prefix:         "Rv",
 		Symlink:        []string{},
 		ComposeProject: true,
-		BeforeRemove:   config.HookCommands{`echo "$COMPOSE_PROJECT_NAME" > "$(dirname "$GROVE_PATH")/before-compose.txt"`},
-		AfterRemove:    config.HookCommands{`echo "$COMPOSE_PROJECT_NAME" > "$GROVE_PATH.after-compose.txt"`},
+		BeforeRemove:   config.Commands(`echo "$COMPOSE_PROJECT_NAME" > "$(dirname "$GROVE_PATH")/before-compose.txt"`),
+		AfterRemove:    config.Commands(`echo "$COMPOSE_PROJECT_NAME" > "$GROVE_PATH.after-compose.txt"`),
 	})
 	if out, err := exec.Command("git", "-C", dir, "branch", "feature/pr").CombinedOutput(); err != nil {
 		t.Fatalf("git branch: %s", out)

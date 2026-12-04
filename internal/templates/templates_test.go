@@ -43,7 +43,7 @@ func TestSaveAndLoad(t *testing.T) {
 		WorktreeDir: "../",
 		Prefix:      "nextjs",
 		Symlink:     []string{"node_modules"},
-		AfterCreate: config.HookCommands{"npm ci"},
+		AfterCreate: config.Commands("npm ci"),
 	}
 	if err := Save("nextjs", cfg); err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestSaveAndLoad(t *testing.T) {
 	if got.Prefix != "nextjs" {
 		t.Errorf("prefix = %q", got.Prefix)
 	}
-	if len(got.AfterCreate) != 1 || got.AfterCreate[0] != "npm ci" {
+	if len(got.AfterCreate) != 1 || got.AfterCreate[0].Run != "npm ci" {
 		t.Errorf("afterCreate = %v", got.AfterCreate)
 	}
 }

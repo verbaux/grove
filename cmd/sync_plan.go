@@ -46,7 +46,7 @@ func planSync(root string, cfg config.Config, alias string, entry state.Worktree
 	}
 	hooksToRun := []string{}
 	if hooks {
-		hooksToRun = append(hooksToRun, cfg.AfterCreate...)
+		hooksToRun = append(hooksToRun, cfg.AfterCreate.Strings()...)
 	}
 	return syncPlan{
 		DryRun:           true,
