@@ -9,9 +9,20 @@ import (
 	"github.com/verbaux/grove/internal/state"
 )
 
+var protectJSON bool
+
 func init() {
 	rootCmd.AddCommand(protectCmd)
 	rootCmd.AddCommand(unprotectCmd)
+	protectCmd.Flags().BoolVar(&protectJSON, "json", false, "print the protection state as JSON")
+	unprotectCmd.Flags().BoolVar(&protectJSON, "json", false, "print the protection state as JSON")
+}
+
+type protectResult struct {
+	Alias     string `json:"alias"`
+	Branch    string `json:"branch"`
+	Path      string `json:"path"`
+	Protected bool   `json:"protected"`
 }
 
 var protectCmd = &cobra.Command{
@@ -63,6 +74,9 @@ func setProtection(query string, protected bool) error {
 
 	if err := updateProtection(root, resolved, protected); err != nil {
 		return err
+	}
+	if protectJSON {
+		return printJSON(protectResult{Alias: resolved.Alias, Branch: resolved.Branch, Path: resolved.Path, Protected: protected})
 	}
 	if protected {
 		fmt.Printf("Worktree %q protected.\n", resolved.Alias)

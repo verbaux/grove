@@ -151,6 +151,7 @@ Only managed non-main worktrees can be renamed. Worktrees at custom/adopted path
 grove note my-branch "waiting for API review"  # set or replace
 grove note 2                                    # print the full note
 grove note my-branch --clear                    # remove it
+grove note my-branch --json                     # {alias, branch, path, note}; note omitted when unset
 ```
 
 Notes are local metadata in `.grove/state.json`. They are limited to one line and 200 Unicode characters, appear in `grove list` / `grove status` and their JSON output, and survive `grove rename`. Only managed non-main worktrees can be annotated; adopt an orphan first.
@@ -162,6 +163,7 @@ Worktree created via `git worktree add` directly shows as `?` in `grove list`.
 ```sh
 grove adopt                  # auto-selects if only one; picker otherwise
 grove adopt feature/legacy   # by branch
+grove adopt feature/legacy --name legacy --json  # no prompts; prints {alias, branch, path, port}
 ```
 
 ### Detach
@@ -212,6 +214,7 @@ grove remove my-branch --force  # allow discarding changes or local-only submodu
 grove remove my-branch --delete-branch  # delete the branch if merged; otherwise warn and keep it
 grove remove my-branch --force --delete-branch  # force-delete the branch too
 grove remove my-branch --include-protected  # remove protected worktree too
+grove remove my-branch --json    # JSON result on stdout, progress on stderr; never prompts, so dirty worktrees need --force; orphan and branchDeleted appear only when true
 ```
 
 Resolves by alias → branch → path → orphan.
@@ -225,7 +228,7 @@ Managed removals run `beforeRemove` in the worktree before deletion and `afterRe
 ### Protect
 
 ```sh
-grove protect my-branch     # prevent accidental removal
+grove protect my-branch     # prevent accidental removal (--json for {alias, branch, path, protected})
 grove unprotect my-branch   # allow normal clean/prune/remove again
 ```
 

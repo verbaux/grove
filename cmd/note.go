@@ -14,11 +14,23 @@ import (
 
 const maxNoteRunes = 200
 
-var noteClear bool
+var (
+	noteClear bool
+	noteJSON  bool
+)
 
 func init() {
 	rootCmd.AddCommand(noteCmd)
 	noteCmd.Flags().BoolVar(&noteClear, "clear", false, "remove the worktree note")
+	noteCmd.Flags().BoolVar(&noteJSON, "json", false, "print the worktree and its note as JSON")
+}
+
+// noteResult is the --json output. Note is omitted when no note is set.
+type noteResult struct {
+	Alias  string `json:"alias"`
+	Branch string `json:"branch"`
+	Path   string `json:"path"`
+	Note   string `json:"note,omitempty"`
 }
 
 var noteCmd = &cobra.Command{
@@ -65,6 +77,9 @@ func runNote(_ *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
+		if noteJSON {
+			return printJSON(noteResult{Alias: resolved.Alias, Branch: resolved.Branch, Path: resolved.Path, Note: note})
+		}
 		if note == "" {
 			fmt.Printf("No note set for %q.\n", resolved.Alias)
 			return nil
@@ -82,6 +97,9 @@ func runNote(_ *cobra.Command, args []string) error {
 	}
 	if err := updateNote(root, resolved, note); err != nil {
 		return err
+	}
+	if noteJSON {
+		return printJSON(noteResult{Alias: resolved.Alias, Branch: resolved.Branch, Path: resolved.Path, Note: note})
 	}
 	if noteClear {
 		fmt.Printf("Worktree %q note cleared.\n", resolved.Alias)

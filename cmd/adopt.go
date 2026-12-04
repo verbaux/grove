@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -16,8 +17,30 @@ import (
 var errAdoptTargetChanged = errors.New("worktree is no longer present in git worktree list")
 var errAdoptTargetUnavailable = errors.New("worktree path is no longer available")
 
+var (
+	adoptJSON bool
+	adoptName string
+)
+
 func init() {
 	rootCmd.AddCommand(adoptCmd)
+	adoptCmd.Flags().BoolVar(&adoptJSON, "json", false, "print the adopted worktree as JSON; never prompts")
+	adoptCmd.Flags().StringVar(&adoptName, "name", "", "alias for the adopted worktree (default: derived from the branch)")
+}
+
+type adoptResult struct {
+	Alias  string `json:"alias"`
+	Branch string `json:"branch"`
+	Path   string `json:"path"`
+	Port   int    `json:"port"`
+}
+
+// adoptOut keeps progress messages off stdout when --json owns it.
+func adoptOut() io.Writer {
+	if adoptJSON {
+		return os.Stderr
+	}
+	return os.Stdout
 }
 
 var adoptCmd = &cobra.Command{
@@ -27,7 +50,9 @@ var adoptCmd = &cobra.Command{
 
 If there is only one orphan worktree, it will be selected automatically.
 Otherwise, pass a branch name or path to identify which one to adopt.
-You will be prompted for an alias (defaults to the branch name).`,
+You will be prompted for an alias (defaults to the branch name) unless you pass
+--name. With --json, adopt never prompts: pass a branch or path when several
+orphans exist, and optionally --name; the result is printed as JSON.`,
 	Args:              cobra.MaximumNArgs(1),
 	ValidArgsFunction: completeOrphans,
 	RunE:              runAdopt,
@@ -59,9 +84,13 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	out := adoptOut()
 	if len(orphans) == 0 {
 		if len(args) == 1 {
 			return fmt.Errorf("no orphan worktree matching %q — all worktrees are tracked by grove", args[0])
+		}
+		if adoptJSON {
+			return errors.New("no orphan worktrees found — all worktrees are tracked by grove")
 		}
 		fmt.Println("No orphan worktrees found. All worktrees are tracked by grove.")
 		return nil
@@ -72,21 +101,24 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 	if len(args) == 1 {
 		target = findOrphan(orphans, args[0])
 		if target.Path == "" {
-			fmt.Println("Available orphans:")
+			fmt.Fprintln(out, "Available orphans:")
 			for _, o := range orphans {
-				fmt.Printf("  %s → %s\n", o.Branch, o.Path)
+				fmt.Fprintf(out, "  %s → %s\n", o.Branch, o.Path)
 			}
 			return fmt.Errorf("no orphan worktree matching %q", args[0])
 		}
 	} else if len(orphans) == 1 {
 		target = orphans[0]
-		fmt.Printf("Found orphan worktree: %s (%s)\n", target.Branch, target.Path)
+		fmt.Fprintf(out, "Found orphan worktree: %s (%s)\n", target.Branch, target.Path)
 	} else {
-		fmt.Println("Multiple orphan worktrees found:")
+		fmt.Fprintln(out, "Multiple orphan worktrees found:")
 		for i, o := range orphans {
-			fmt.Printf("  [%d] %s → %s\n", i+1, o.Branch, o.Path)
+			fmt.Fprintf(out, "  [%d] %s → %s\n", i+1, o.Branch, o.Path)
 		}
-		fmt.Println()
+		fmt.Fprintln(out)
+		if adoptJSON {
+			return errors.New("multiple orphan worktrees — pass a branch or path: grove adopt <branch-or-path> --json")
+		}
 		answer, err := promptWithError("Which one? (number)", "")
 		if err != nil {
 			return fmt.Errorf("choice unavailable: %w — pass a branch or path: grove adopt <branch-or-path>", err)
@@ -100,7 +132,13 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 	}
 
 	defaultAlias := branchAlias(target.Branch)
-	alias := prompt(fmt.Sprintf("Alias [%s]", defaultAlias), defaultAlias)
+	alias := adoptName
+	if alias == "" {
+		alias = defaultAlias
+		if !adoptJSON {
+			alias = prompt(fmt.Sprintf("Alias [%s]", defaultAlias), defaultAlias)
+		}
+	}
 	alias = strings.TrimSpace(alias)
 
 	if err := validateAlias(alias); err != nil {
@@ -116,6 +154,9 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	if adoptJSON {
+		return printJSON(adoptResult{Alias: alias, Branch: target.Branch, Path: target.Path, Port: port})
+	}
 	fmt.Printf("Worktree %q adopted (%s, port %d).\n", alias, target.Path, port)
 	return nil
 }

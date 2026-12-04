@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -16,14 +17,35 @@ var (
 	removeForce            bool
 	removeIncludeProtected bool
 	removeDeleteBranch     bool
+	removeJSON             bool
 	removeGitWorktree      = git.RemoveWorktree
 )
+
+// removeResult is the --json output.
+type removeResult struct {
+	Alias         string `json:"alias,omitempty"`
+	Branch        string `json:"branch"`
+	Path          string `json:"path"`
+	Port          int    `json:"port,omitempty"`
+	Orphan        bool   `json:"orphan,omitempty"`
+	BranchDeleted bool   `json:"branchDeleted,omitempty"`
+}
+
+// removeOut keeps progress messages and hook output off stdout when --json
+// owns it.
+func removeOut() io.Writer {
+	if removeJSON {
+		return os.Stderr
+	}
+	return os.Stdout
+}
 
 func init() {
 	rootCmd.AddCommand(removeCmd)
 	removeCmd.Flags().BoolVar(&removeForce, "force", false, "remove despite uncommitted changes or initialized submodules")
 	removeCmd.Flags().BoolVar(&removeIncludeProtected, "include-protected", false, "allow removing protected worktrees")
 	removeCmd.Flags().BoolVar(&removeDeleteBranch, "delete-branch", false, "delete the local branch after removing the worktree")
+	removeCmd.Flags().BoolVar(&removeJSON, "json", false, "print the removed worktree as JSON; never prompts, so a worktree with changes needs --force")
 }
 
 var removeCmd = &cobra.Command{
@@ -33,7 +55,9 @@ var removeCmd = &cobra.Command{
 
 Checks for uncommitted changes and asks for confirmation before removing.
 Use --force to remove despite uncommitted changes or initialized submodule data.
-Use --delete-branch to delete the local branch after removal.`,
+Use --delete-branch to delete the local branch after removal.
+With --json, remove never prompts: a worktree with uncommitted changes needs
+--force. Progress and hook output go to stderr and stdout holds the JSON result.`,
 	Args:              cobra.ExactArgs(1),
 	ValidArgsFunction: completeAliases,
 	RunE:              runRemove,
@@ -48,9 +72,19 @@ func runRemove(cmd *cobra.Command, args []string) error {
 	if removeDeleteBranch {
 		defaultBranch = git.DefaultBranch()
 	}
+	result := removeResult{Alias: ctx.target.Alias, Branch: ctx.target.Branch, Path: ctx.target.Path, Orphan: !ctx.target.InState}
+	if entry, ok := ctx.state.Get(ctx.target.Alias); ok && ctx.target.InState {
+		result.Port = entry.Port
+	}
 	removed, err := removeResolvedWorktree(&ctx)
 	if removed && removeDeleteBranch {
-		deleteBranchAfterRemoval(ctx.target.Branch, defaultBranch, removeForce)
+		result.BranchDeleted = deleteBranchAfterRemoval(ctx.target.Branch, defaultBranch, removeForce)
+	}
+	// The worktree is gone even when a later step failed, so report it first.
+	if removed && removeJSON {
+		if jsonErr := printJSON(result); jsonErr != nil {
+			return jsonErr
+		}
 	}
 	if err != nil || !removed {
 		return err
@@ -59,7 +93,9 @@ func runRemove(cmd *cobra.Command, args []string) error {
 	if err := git.PruneWorktrees(); err != nil {
 		fmt.Fprintf(os.Stderr, "  warning: git worktree prune failed: %v\n", err)
 	}
-	fmt.Printf("Worktree %q removed.\n", ctx.label)
+	if !removeJSON {
+		fmt.Printf("Worktree %q removed.\n", ctx.label)
+	}
 	return nil
 }
 
@@ -145,7 +181,7 @@ func removeManagedTarget(ctx *removeContext) (bool, error) {
 
 func removeOrphanTarget(target *resolvedWorktree, label string) (bool, error) {
 	if _, statErr := os.Stat(target.Path); os.IsNotExist(statErr) {
-		fmt.Printf("Worktree path %s no longer exists.\n", target.Path)
+		fmt.Fprintf(removeOut(), "Worktree path %s no longer exists.\n", target.Path)
 		return true, nil
 	} else if statErr != nil {
 		return false, statErr
@@ -161,22 +197,23 @@ func removeOrphanTarget(target *resolvedWorktree, label string) (bool, error) {
 	if err := git.RemoveWorktree(target.Path, force); err != nil {
 		return false, err
 	}
-	fmt.Printf("  ✓ removed worktree at %s\n", target.Path)
+	fmt.Fprintf(removeOut(), "  ✓ removed worktree at %s\n", target.Path)
 	return true, nil
 }
 
-func deleteBranchAfterRemoval(branch, defaultBranch string, force bool) {
+// deleteBranchAfterRemoval reports whether it deleted the branch.
+func deleteBranchAfterRemoval(branch, defaultBranch string, force bool) bool {
 	if branch == "" || strings.HasPrefix(branch, "(detached") {
 		fmt.Fprintf(os.Stderr, "  note: skipped branch deletion for %q (empty or detached branch)\n", branch)
-		return
+		return false
 	}
 	if branch == defaultBranch {
 		fmt.Fprintf(os.Stderr, "  note: kept default branch %q\n", branch)
-		return
+		return false
 	}
 	if !git.LocalBranchExists(branch) {
 		fmt.Fprintf(os.Stderr, "  note: branch %q no longer exists locally\n", branch)
-		return
+		return false
 	}
 	if err := git.DeleteBranch(branch, force); err != nil {
 		if errors.Is(err, git.ErrBranchNotMerged) {
@@ -184,9 +221,10 @@ func deleteBranchAfterRemoval(branch, defaultBranch string, force bool) {
 		} else {
 			fmt.Fprintf(os.Stderr, "  warning: could not delete branch %q: %v\n", branch, err)
 		}
-		return
+		return false
 	}
-	fmt.Printf("  ✓ deleted branch %s\n", branch)
+	fmt.Fprintf(removeOut(), "  ✓ deleted branch %s\n", branch)
+	return true
 }
 
 func confirmDirtyRemoval(label, path, status string, explicitForce bool) (force, proceed bool, err error) {
@@ -198,6 +236,9 @@ func confirmDirtyRemoval(label, path, status string, explicitForce bool) (force,
 	}
 	if err := ensureNoBlockingSubmodules(path); err != nil {
 		return false, false, err
+	}
+	if removeJSON {
+		return false, false, fmt.Errorf("worktree %q has %s — --json does not prompt; rerun with --force to remove it", label, status)
 	}
 	fmt.Printf("Worktree %q has %s.\n", label, status)
 	answer, err := promptWithError("Remove anyway? [y/N]", "n")
@@ -234,7 +275,7 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 		if err := runLifecycleHook("beforeRemove", cfg.BeforeRemove, wt.Path, env); err != nil {
 			return false, err
 		}
-		if err := runEventHooks(cfg, config.HookBefore, config.EventRemove, wt.Path, env, 0, os.Stdout, false); err != nil {
+		if err := runEventHooks(cfg, config.HookBefore, config.EventRemove, wt.Path, env, 0, removeOut(), false); err != nil {
 			return false, err
 		}
 	}
@@ -283,23 +324,23 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 	}
 
 	if pathMissing {
-		fmt.Printf("  ✓ cleaned stale entry %s (path no longer exists)\n", wt.Alias)
+		fmt.Fprintf(removeOut(), "  ✓ cleaned stale entry %s (path no longer exists)\n", wt.Alias)
 		return true, nil
 	}
 	if err := runLifecycleHook("afterRemove", cfg.AfterRemove, root, env); err != nil {
 		return true, err
 	}
-	if err := runEventHooks(cfg, config.HookAfter, config.EventRemove, root, env, 0, os.Stdout, false); err != nil {
+	if err := runEventHooks(cfg, config.HookAfter, config.EventRemove, root, env, 0, removeOut(), false); err != nil {
 		return true, err
 	}
-	fmt.Printf("  ✓ removed %s\n", wt.Alias)
+	fmt.Fprintf(removeOut(), "  ✓ removed %s\n", wt.Alias)
 	return true, nil
 }
 
 func runLifecycleHook(name string, commands config.HookCommands, dir string, env []string) error {
 	for i, command := range commands {
-		fmt.Printf("  running %s [%d/%d]: %s\n", name, i+1, len(commands), command)
-		if err := runShell(command, dir, env); err != nil {
+		fmt.Fprintf(removeOut(), "  running %s [%d/%d]: %s\n", name, i+1, len(commands), command)
+		if err := runShellIO(command, dir, env, removeOut(), os.Stderr); err != nil {
 			return fmt.Errorf("%s command %d failed: %w", name, i+1, err)
 		}
 	}

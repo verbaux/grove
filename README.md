@@ -406,6 +406,9 @@ Attach a short local note to a managed worktree, show its current note, or clear
 grove note auth "waiting for API review"
 grove note auth
 grove note auth --clear
+
+# Print the worktree and its note as JSON (the note key is omitted when unset)
+grove note auth --json
 ```
 
 Notes are stored only in `.grove/state.json`, are limited to one line and 200 Unicode characters, and are preserved by `grove rename`. Main and orphan worktrees cannot have Grove notes.
@@ -436,7 +439,13 @@ grove remove auth --delete-branch
 
 # Also delete the branch when it has unmerged commits
 grove remove auth --force --delete-branch
+
+# Print the removed worktree as JSON. Never prompts: a worktree with
+# uncommitted changes needs --force. Progress and hook output go to stderr.
+grove remove auth --json
 ```
+
+The JSON object always has `branch` and `path`. `alias` and `port` appear for managed worktrees. `orphan` and `branchDeleted` appear only when they are `true`, so a missing key means `false`. Orphan worktrees have no `alias` or `port` and set `"orphan": true`. If `afterRemove` fails after the removal, the JSON is still printed and the command exits non-zero.
 
 ---
 
@@ -447,6 +456,9 @@ Protect a managed worktree from accidental removal. Protected worktrees are skip
 ```sh
 grove protect auth
 grove unprotect auth
+
+# {"alias", "branch", "path", "protected"}
+grove protect auth --json
 ```
 
 The name can be an alias, list index, branch, or path.
@@ -572,6 +584,13 @@ grove adopt
 
 # Specify by branch name
 grove adopt feature/legacy
+
+# Choose the alias without a prompt
+grove adopt feature/legacy --name legacy
+
+# Print {"alias", "branch", "path", "port"}. Never prompts: with several
+# orphans, pass a branch or path
+grove adopt feature/legacy --json
 ```
 
 With several orphans and no terminal, `grove adopt` fails and asks for a branch or path.
