@@ -70,6 +70,16 @@
       },
       "required": ["min", "max"]
     },
+    "portEnv": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Variable names, such as PORT, whose KEY=value lines Grove rewrites to the assigned port in the .env* files it copies during create, review, and sync. Variables a file does not define are not added."
+    },
+    "composeProject": {
+      "type": "boolean",
+      "default": false,
+      "description": "Set COMPOSE_PROJECT_NAME to <prefix>-<alias> in hooks and 'grove exec' for managed worktrees, so docker compose stacks of different worktrees stay apart. Off by default because an environment variable overrides COMPOSE_PROJECT_NAME in a .env file."
+    },
     "editor": {
       "type": "string",
       "description": "Editor command for 'grove open'. Overrides $VISUAL and $EDITOR."

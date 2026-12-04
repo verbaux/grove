@@ -229,7 +229,7 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 		}
 	}
 
-	env := groveHookEnv(wt)
+	env := groveEnv(cfg, wt.Alias, wt.Branch, wt.Path, wt.Port)
 	if !pathMissing {
 		if err := runLifecycleHook("beforeRemove", cfg.BeforeRemove, wt.Path, env); err != nil {
 			return false, err
@@ -288,15 +288,6 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 	}
 	fmt.Printf("  ✓ removed %s\n", wt.Alias)
 	return true, nil
-}
-
-func groveHookEnv(wt managedRemoveTarget) []string {
-	return []string{
-		"GROVE_ALIAS=" + wt.Alias,
-		"GROVE_BRANCH=" + wt.Branch,
-		"GROVE_PATH=" + wt.Path,
-		fmt.Sprintf("GROVE_PORT=%d", wt.Port),
-	}
 }
 
 func runLifecycleHook(name string, commands config.HookCommands, dir string, env []string) error {

@@ -8,6 +8,8 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Recently shipped
 
+- **Port in `.env` and Compose isolation.** `portEnv` in `.groverc.json` sets variables such as `PORT` to the assigned port in copied `.env*` files. With `composeProject`, hooks and `grove exec` get `COMPOSE_PROJECT_NAME=<prefix>-<alias>`, so Compose stacks of different worktrees stay apart.
+
 - **Sync preview.** `grove sync <name> --dry-run` shows planned changes and conflicts without changing anything or running hooks.
 - **Listening-port check.** `grove create` and `grove review` skip TCP ports that are already listening.
 - **Accurate symlink checks.** `grove doctor` reports misdirected symlinks, and `doctor`, `doctor --fix`, and `status` resolve targets as the OS does.
@@ -60,7 +62,7 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 - **Monorepo awareness.** JS workspaces already get a per-worktree install instead of `node_modules` symlinks. Next: per-package `afterCreate` targeting and `.env` path resolution across workspace roots.
 - **Smarter ports.** Feed live-process data back into port *assignment* — skip ports that are already bound at create-time — and add support for multiple ports per worktree. (Implement before TUI dashboard — the dashboard reads this enriched port data model.)
 - **`grove review` beyond `gh`.** Support GitLab and Bitbucket pull/merge requests.
-- **`.env` transform.** Rewrite `PORT=` in copied env files to the assigned `$GROVE_PORT`; add include/exclude patterns for the `.env` walk.
+- **`.env` include/exclude.** Add include/exclude patterns for the `.env` walk.
 - **TUI dashboard.** Interactive worktree list showing status, port, and inline actions. (Depends on smarter-ports data model for live port status.)
 
 ## Maybe / research

@@ -84,6 +84,8 @@ type Config struct {
 	BeforeRemove        HookCommands `json:"beforeRemove,omitempty"`
 	AfterRemove         HookCommands `json:"afterRemove,omitempty"`
 	PortRange           *PortRange   `json:"portRange,omitempty"`
+	PortEnv             []string     `json:"portEnv,omitempty"`
+	ComposeProject      bool         `json:"composeProject,omitempty"`
 	Editor              string       `json:"editor,omitempty"`
 	BaseBranch          string       `json:"baseBranch,omitempty"`
 }
@@ -212,6 +214,8 @@ type setupFingerprint struct {
 	BeforeRemove         []string `json:"beforeRemove"`
 	AfterRemove          []string `json:"afterRemove"`
 	PortMin              int      `json:"portMin"`
+	PortEnv              []string `json:"portEnv,omitempty"`
+	ComposeProject       bool     `json:"composeProject,omitempty"`
 	PortMax              int      `json:"portMax"`
 }
 
@@ -257,6 +261,8 @@ func SetupHash(c Config) (string, error) {
 		AfterDetachedCreate:  copyStringSlice([]string(c.AfterDetachedCreate)),
 		BeforeRemove:         copyStringSlice([]string(c.BeforeRemove)),
 		AfterRemove:          copyStringSlice([]string(c.AfterRemove)),
+		PortEnv:              copyStringSlice(c.PortEnv),
+		ComposeProject:       c.ComposeProject,
 		PortMin:              minPort,
 		PortMax:              maxPort,
 	}

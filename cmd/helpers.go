@@ -16,6 +16,48 @@ import (
 	"github.com/verbaux/grove/internal/state"
 )
 
+// composeProjectName returns a Docker Compose project name unique to the
+// worktree: "<prefix>-<alias>", lowercased, with characters Compose rejects
+// replaced by hyphens.
+func composeProjectName(prefix, alias string) string {
+	name := strings.ToLower(alias)
+	if prefix != "" {
+		name = strings.ToLower(prefix) + "-" + name
+	}
+	name = strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			return r
+		}
+		return '-'
+	}, name)
+	return strings.TrimLeft(name, "-_")
+}
+
+// portEnvValues maps each variable named in cfg.PortEnv to the port.
+func portEnvValues(cfg config.Config, port int) map[string]string {
+	vars := make(map[string]string, len(cfg.PortEnv))
+	for _, name := range cfg.PortEnv {
+		vars[name] = strconv.Itoa(port)
+	}
+	return vars
+}
+
+// groveEnv returns the variables that hooks and grove exec receive for a
+// managed worktree. COMPOSE_PROJECT_NAME is opt-in because a variable in the
+// environment takes precedence over one in the project's .env file.
+func groveEnv(cfg config.Config, alias, branch, path string, port int) []string {
+	env := []string{
+		"GROVE_ALIAS=" + alias,
+		"GROVE_BRANCH=" + branch,
+		"GROVE_PATH=" + path,
+		fmt.Sprintf("GROVE_PORT=%d", port),
+	}
+	if cfg.ComposeProject {
+		env = append(env, "COMPOSE_PROJECT_NAME="+composeProjectName(cfg.Prefix, alias))
+	}
+	return env
+}
+
 type batchRemovalError struct {
 	failures []error
 }

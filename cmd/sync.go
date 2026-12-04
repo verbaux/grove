@@ -269,9 +269,29 @@ func (r *syncRun) copyDirs(names []string) error {
 	return nil
 }
 
+// setCopiedEnvPort applies portEnv to the .env files that this sync copied.
+// If that fails, it removes the copies: a later sync skips files that already
+// exist, so they would otherwise keep the port of the main worktree.
+func setCopiedEnvPort(cfg config.Config, entry state.WorktreeEntry, copied []string) error {
+	err := files.SetEnvVars(entry.Path, copied, portEnvValues(cfg, entry.Port))
+	if err == nil {
+		return nil
+	}
+	errs := []error{fmt.Errorf("set port in .env files: %w", err)}
+	for _, rel := range copied {
+		if rmErr := os.Remove(filepath.Join(entry.Path, rel)); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			errs = append(errs, rmErr)
+		}
+	}
+	return errors.Join(errs...)
+}
+
 func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias string, entry state.WorktreeEntry, quiet, reattach bool) (syncResult, error) {
 	result, _, err := applySyncFiles(root, cfg, alias, entry, quiet, reattach, diskSyncFiles{})
 	if err != nil {
+		return result, err
+	}
+	if err := setCopiedEnvPort(cfg, entry, result.CopiedEnv); err != nil {
 		return result, err
 	}
 
@@ -280,12 +300,7 @@ func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias s
 		if quiet {
 			hookStdout = os.Stderr
 		}
-		env := []string{
-			"GROVE_ALIAS=" + alias,
-			"GROVE_BRANCH=" + entry.Branch,
-			"GROVE_PATH=" + entry.Path,
-			fmt.Sprintf("GROVE_PORT=%d", entry.Port),
-		}
+		env := groveEnv(cfg, alias, entry.Branch, entry.Path, entry.Port)
 		for i, command := range cfg.AfterCreate {
 			if err := runShellIO(command, entry.Path, env, hookStdout, os.Stderr); err != nil {
 				return result, fmt.Errorf("afterCreate command %d failed: %w", i+1, err)

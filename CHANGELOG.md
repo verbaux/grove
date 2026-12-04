@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `portEnv` in `.groverc.json` lists variables, such as `PORT`, that `grove create`, `grove review`, and `grove sync` set to the assigned port in the `.env*` files they copy. Only existing lines change, a trailing `# comment` is kept, and the main worktree's files are never edited
+- `composeProject` in `.groverc.json` makes hooks and `grove exec` set `COMPOSE_PROJECT_NAME=<prefix>-<alias>` for managed worktrees, so `docker compose` stacks of different worktrees don't share containers, networks, or volumes. Off by default, because the variable overrides one in a `.env` file; `grove rename` changes the name
+
 ## [0.17.0] — 2026-12-01
 
 ### Added

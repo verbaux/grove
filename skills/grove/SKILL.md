@@ -51,7 +51,7 @@ Creates worktree, copies `.env*`, sets up symlinks, copies `copyDirs`, runs `aft
 
 Use `--detach` when branch has different dependencies than main (e.g. major `package.json` bump) — produces a standalone worktree that won't share `node_modules` with main.
 
-`afterCreate` env vars: `$GROVE_PORT`, `$GROVE_ALIAS`, `$GROVE_BRANCH`, `$GROVE_PATH`.
+Hook env vars: `$GROVE_PORT`, `$GROVE_ALIAS`, `$GROVE_BRANCH`, `$GROVE_PATH`, and, when `composeProject` is `true`, `$COMPOSE_PROJECT_NAME` (`<prefix>-<alias>`, so `docker compose` stacks of different worktrees don't collide). `portEnv` in `.groverc.json` lists variables, such as `PORT`, that Grove sets to the assigned port in copied `.env*` files.
 
 ### Switch
 
@@ -69,7 +69,7 @@ grove exec my-branch -- git status                               # cwd = worktre
 grove exec my-branch -- sh -c 'npm run dev -- --port "$GROVE_PORT"'  # shell features need sh -c
 ```
 
-The command gets `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS` and `GROVE_PORT` for managed worktrees. Without `grove exec`, combine `cd` with the next command: `cd "$(grove cd my-branch)" && git status`.
+The command gets `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS` and `GROVE_PORT` for managed worktrees, and `COMPOSE_PROJECT_NAME` when `composeProject` is `true`. Without `grove exec`, combine `cd` with the next command: `cd "$(grove cd my-branch)" && git status`.
 
 ### Review PR
 

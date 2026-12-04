@@ -342,7 +342,7 @@ grove exec 3 -- git status --short
 grove exec auth -- sh -c 'npm run dev -- --port "$GROVE_PORT"'
 ```
 
-The command runs in the worktree directory with `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS` and `GROVE_PORT` for managed worktrees. It runs without a shell (use `sh -c` for pipes and `&&`) and replaces the grove process, so the exit code passes through unchanged. Not supported on Windows.
+The command runs in the worktree directory with `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS` and `GROVE_PORT` for managed worktrees, and `COMPOSE_PROJECT_NAME` when `composeProject` is enabled. It runs without a shell (use `sh -c` for pipes and `&&`) and replaces the grove process, so the exit code passes through unchanged. Not supported on Windows.
 
 ---
 
@@ -775,6 +775,8 @@ Project config, lives in the repo root.
 | `beforeRemove`        | `""`               | Shell command(s) to run before removing a managed worktree (string or array) |
 | `afterRemove`         | `""`               | Shell command(s) to run after removing a managed worktree (string or array) |
 | `portRange`           | `3001–3999`        | Port range assigned to each worktree (see Ports below) |
+| `portEnv`             | `[]`               | Variable names, such as `PORT`, that Grove sets to the assigned port in copied `.env*` files (see Per-worktree ports) |
+| `composeProject`      | `false`            | Set `COMPOSE_PROJECT_NAME` to `<prefix>-<alias>` in hooks and `grove exec` (see Docker Compose isolation) |
 | `editor`              | `""`               | Editor command for `grove open` (overrides `$VISUAL`/`$EDITOR`) |
 | `baseBranch`          | remote's default   | Branch that `grove prune` checks merges against and `grove status` measures freshness against; `grove prune --base` overrides it |
 
@@ -915,7 +917,25 @@ Available as `$GROVE_PORT` in `afterCreate`:
 }
 ```
 
-Also exposed: `$GROVE_ALIAS`, `$GROVE_BRANCH`, `$GROVE_PATH`.
+Also exposed: `$GROVE_ALIAS`, `$GROVE_BRANCH`, `$GROVE_PATH`, and, with `composeProject` enabled, `$COMPOSE_PROJECT_NAME`.
+
+### Port in `.env` files
+
+To make a copied `.env` file use the assigned port, list the variable names in `portEnv`:
+
+```json
+{
+  "portEnv": ["PORT"]
+}
+```
+
+`grove create`, `grove review`, and `grove sync` then rewrite the `PORT=...` line, with or without a leading `export`, keeping a trailing `# comment`, in the `.env*` files they copy into the worktree. Grove changes only lines that already exist and never edits the main worktree's files. `grove sync` rewrites only files it copies, so an existing `.env` in the worktree stays as it is.
+
+### Docker Compose isolation
+
+To give each worktree its own Compose project, set `"composeProject": true` in `.groverc.json`. Hooks and `grove exec` then set `$COMPOSE_PROJECT_NAME` to `<prefix>-<alias>`, lowercased, with characters Compose rejects replaced by hyphens. Two worktrees running `docker compose up` get separate containers, networks, and volumes.
+
+The option is off by default because Compose gives an environment variable precedence over `COMPOSE_PROJECT_NAME` in a `.env` file. With the option on, Grove replaces an inherited value for managed worktrees. `grove rename` changes the name, so stop the containers before you rename.
 
 ## Agent skill
 

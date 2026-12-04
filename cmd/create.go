@@ -218,6 +218,10 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	if len(copied) > 0 && !quiet {
 		fmt.Printf("  ✓ copied %d .env file(s)\n", len(copied))
 	}
+	if err := files.SetEnvVars(worktreePath, copied, portEnvValues(cfg, port)); err != nil {
+		setupErr = fmt.Errorf("set port in .env files: %w", err)
+		return result, setupErr
+	}
 
 	if detach {
 		if len(symlinks.Paths) > 0 && !quiet {
@@ -271,12 +275,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		fmt.Printf("  ✓ copied %s\n", strings.Join(copiedDirs, ", "))
 	}
 
-	groveEnv := []string{
-		"GROVE_ALIAS=" + alias,
-		"GROVE_BRANCH=" + branch,
-		"GROVE_PATH=" + worktreePath,
-		fmt.Sprintf("GROVE_PORT=%d", port),
-	}
+	hookEnv := groveEnv(cfg, alias, branch, worktreePath, port)
 
 	hookStdout := io.Writer(os.Stdout)
 	if quiet {
@@ -288,7 +287,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 			if !quiet {
 				fmt.Printf("  running afterDetachedCreate [%d/%d]: %s\n", i+1, len(cfg.AfterDetachedCreate), command)
 			}
-			if err := runShellIO(command, worktreePath, groveEnv, hookStdout, os.Stderr); err != nil {
+			if err := runShellIO(command, worktreePath, hookEnv, hookStdout, os.Stderr); err != nil {
 				setupErr = fmt.Errorf("afterDetachedCreate command %d failed: %w", i+1, err)
 				return result, setupErr
 			}
@@ -302,7 +301,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		if !quiet {
 			fmt.Printf("  running [%d/%d]: %s\n", i+1, len(cfg.AfterCreate), command)
 		}
-		if err := runShellIO(command, worktreePath, groveEnv, hookStdout, os.Stderr); err != nil {
+		if err := runShellIO(command, worktreePath, hookEnv, hookStdout, os.Stderr); err != nil {
 			setupErr = fmt.Errorf("afterCreate command %d failed: %w", i+1, err)
 			return result, setupErr
 		}

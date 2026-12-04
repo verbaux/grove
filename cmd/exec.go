@@ -22,8 +22,9 @@ var execCmd = &cobra.Command{
 	Long: `Run a command with the worktree as its working directory.
 
 The command gets GROVE_PATH and GROVE_BRANCH, plus GROVE_ALIAS and GROVE_PORT
-for managed worktrees, and replaces the grove process, so its exit code and
-output pass through unchanged. It runs without a shell; use sh -c for pipes:
+for managed worktrees. It also gets COMPOSE_PROJECT_NAME when composeProject is
+enabled. The command replaces the grove process, so its exit code and output
+pass through unchanged. It runs without a shell; use sh -c for pipes:
 
   grove exec auth -- npm test
   grove exec 2 -- sh -c 'npm run dev -- --port "$GROVE_PORT"'`,
@@ -86,18 +87,27 @@ func execTarget(root, query string) (string, []string, error) {
 			return "", nil, err
 		}
 		if entry, ok := s.Get(resolved.Alias); ok {
-			grove = append(grove, "GROVE_ALIAS="+resolved.Alias, fmt.Sprintf("GROVE_PORT=%d", entry.Port))
+			cfg, err := config.Load(root)
+			if err != nil {
+				// An unreadable config must not block exec; skip the config-driven variables.
+				fmt.Fprintf(os.Stderr, "warning: %v; COMPOSE_PROJECT_NAME is not set\n", err)
+			}
+			grove = groveEnv(cfg, resolved.Alias, resolved.Branch, resolved.Path, entry.Port)
 		}
 	}
 
 	// Drop inherited worktree variables so a nested call (e.g. from a hook)
 	// cannot leak another worktree's values; duplicate keys resolve to the first.
+	// COMPOSE_PROJECT_NAME is dropped only when grove sets its own value.
+	drop := map[string]bool{"GROVE_PATH": true, "GROVE_BRANCH": true, "GROVE_ALIAS": true, "GROVE_PORT": true}
+	for _, kv := range grove {
+		name, _, _ := strings.Cut(kv, "=")
+		drop[name] = true
+	}
 	env := make([]string, 0, len(os.Environ())+len(grove))
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		switch name {
-		case "GROVE_PATH", "GROVE_BRANCH", "GROVE_ALIAS", "GROVE_PORT":
-		default:
+		if !drop[name] {
 			env = append(env, kv)
 		}
 	}
