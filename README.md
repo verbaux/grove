@@ -814,6 +814,7 @@ Project config, lives in the repo root.
 | `portEnv`             | `[]`               | Variable names, such as `PORT`, that Grove sets to the assigned port in copied `.env*` files (see Per-worktree ports) |
 | `composeProject`      | `false`            | Set `COMPOSE_PROJECT_NAME` to `<prefix>-<alias>` in hooks and `grove exec` (see Docker Compose isolation) |
 | `editor`              | `""`               | Editor command for `grove open` (overrides `$VISUAL`/`$EDITOR`) |
+| `maxWorktrees`        | `0` (no limit)    | Maximum number of managed worktrees. `grove create` and `grove review` refuse to add one at the limit. Orphans and the main worktree do not count, and `grove adopt` is not limited |
 | `baseBranch`          | remote's default   | Branch that `grove prune` checks merges against and `grove status` measures freshness against; `grove prune --base` overrides it |
 
 Worktree path formula: `worktreeDir` + `prefix` + `-` + alias

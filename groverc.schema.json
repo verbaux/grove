@@ -84,6 +84,12 @@
       "type": "string",
       "description": "Editor command for 'grove open'. Overrides $VISUAL and $EDITOR."
     },
+    "maxWorktrees": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Maximum number of managed worktrees. 'grove create' and 'grove review' refuse to add one when the limit is reached. 0 or unset means no limit. Orphans and the main worktree do not count; 'grove adopt' is not limited."
+    },
     "baseBranch": {
       "type": "string",
       "description": "Branch that 'grove prune' checks merges against and 'grove status' measures freshness against (e.g. develop, or origin/develop to compare against the last fetched remote branch instead of the local one). Defaults to the remote's default branch. 'grove prune --base' overrides it."

@@ -88,6 +88,9 @@ type Config struct {
 	ComposeProject      bool         `json:"composeProject,omitempty"`
 	Editor              string       `json:"editor,omitempty"`
 	BaseBranch          string       `json:"baseBranch,omitempty"`
+	// MaxWorktrees caps the managed worktrees that create and review make.
+	// Zero means no limit.
+	MaxWorktrees int `json:"maxWorktrees,omitempty"`
 }
 
 // PathExpansionWarningReason describes why a configured path was skipped.
@@ -308,6 +311,10 @@ func Load(dir string) (Config, error) {
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Config{}, errors.New(".groverc.json is not valid JSON: " + err.Error())
+	}
+	// Reject instead of treating a negative cap as "no limit": the setting exists to stop runaway creation.
+	if cfg.MaxWorktrees < 0 {
+		return Config{}, fmt.Errorf(".groverc.json: maxWorktrees must be 0 or greater, got %d", cfg.MaxWorktrees)
 	}
 
 	return cfg, nil

@@ -71,6 +71,33 @@ func TestLoadMissing(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsNegativeMaxWorktrees(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(`{"maxWorktrees": -1}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "maxWorktrees") {
+		t.Fatalf("Load error = %v, want maxWorktrees error", err)
+	}
+}
+
+func TestSetupHashIgnoresMaxWorktrees(t *testing.T) {
+	base := Config{WorktreeDir: "../", Prefix: "p"}
+	limited := base
+	limited.MaxWorktrees = 3
+	a, err := SetupHash(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := SetupHash(limited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a != b {
+		t.Fatal("maxWorktrees must not change the setup hash")
+	}
+}
+
 func TestLoadInvalidJSON(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)

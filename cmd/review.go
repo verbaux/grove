@@ -203,6 +203,32 @@ func runReviewCheckout(number string) error {
 		return fmt.Errorf("expected a PR number, got %q", number)
 	}
 
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+
+	root, err := config.FindRoot(cwd)
+	if err != nil {
+		return err
+	}
+
+	cfg, err := config.Load(root)
+	if err != nil {
+		return err
+	}
+
+	s, err := state.Load(root)
+	if err != nil {
+		return err
+	}
+
+	// Refuse before fetching: a fetch creates or moves a local branch that a
+	// refused review would leave behind.
+	if err := checkWorktreeLimit(cfg, len(s.Worktrees)); err != nil {
+		return err
+	}
+
 	out := reviewOut()
 	fmt.Fprintf(out, "Fetching PR #%s...\n", number)
 
@@ -235,26 +261,6 @@ func runReviewCheckout(number string) error {
 	alias := reviewName
 	if alias == "" {
 		alias = fmt.Sprintf("pr-%s", number)
-	}
-
-	cwd, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-
-	root, err := config.FindRoot(cwd)
-	if err != nil {
-		return err
-	}
-
-	cfg, err := config.Load(root)
-	if err != nil {
-		return err
-	}
-
-	s, err := state.Load(root)
-	if err != nil {
-		return err
 	}
 
 	result, err := doCreate(root, cfg, &s, branch, alias, from, false, reviewJSON, pr.Number)

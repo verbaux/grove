@@ -106,6 +106,15 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// checkWorktreeLimit refuses a new worktree when count managed worktrees
+// already reach maxWorktrees. It runs before setup and again on fresh state.
+func checkWorktreeLimit(cfg config.Config, count int) error {
+	if cfg.MaxWorktrees == 0 || count < cfg.MaxWorktrees {
+		return nil
+	}
+	return fmt.Errorf("limit reached: %d of %d managed worktrees — remove one (grove clean, grove prune) or raise maxWorktrees in .groverc.json", count, cfg.MaxWorktrees)
+}
+
 // doCreate is the shared worktree creation logic used by both `grove create` and `grove review`.
 // When detach is true, symlinks are skipped and afterDetachedCreate runs before afterCreate.
 // A positive pr is saved in state as the pull request the worktree reviews.
@@ -126,6 +135,9 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 
 	if s.AliasExists(alias) {
 		return result, fmt.Errorf("alias %q already exists — use --name to choose a different one", alias)
+	}
+	if err := checkWorktreeLimit(cfg, len(s.Worktrees)); err != nil {
+		return result, err
 	}
 
 	worktreePath, err := configuredWorktreePath(root, cfg, alias)
@@ -318,6 +330,9 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	if err := updateManagedState(root, s, func(latest *state.State) error {
 		if latest.AliasExists(alias) {
 			return fmt.Errorf("alias %q was created by another Grove process", alias)
+		}
+		if err := checkWorktreeLimit(cfg, len(latest.Worktrees)); err != nil {
+			return err
 		}
 		for otherAlias, entry := range latest.Worktrees {
 			if entry.Port == port {

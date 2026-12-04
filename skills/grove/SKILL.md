@@ -29,6 +29,7 @@ Config fields:
 | `beforeRemove` | Hook run before managed worktree removal; failure stops removal |
 | `afterRemove` | Hook run after managed worktree removal and state update |
 | `portRange` | `{min, max}` for per-worktree port assignment (default 3001–3999) |
+| `maxWorktrees` | Maximum managed worktrees (default: no limit). `create` and `review` fail with `limit reached` when the count in Grove state reaches or exceeds it; remove or prune a worktree, or ask the user to raise it. Do not edit this value to get around the limit |
 | `baseBranch` | Branch that `grove prune` checks merges against and `grove status` measures freshness against (default: the remote's default branch). Set it when PRs merge into another branch, such as `develop` |
 
 Worktree path: `<worktreeDir>/<prefix>-<alias>/`. State in `.grove/state.json` (gitignored); mutating Grove commands coordinate concurrent updates through `.grove/state.lock`.
