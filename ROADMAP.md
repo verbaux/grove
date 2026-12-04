@@ -8,6 +8,7 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Recently shipped
 
+- **Non-interactive cleanup.** `grove clean --yes` skips the prompts, skipping worktrees with uncommitted changes unless `--force` is also set. Without a terminal, `clean`, `prune`, `template save` (new `--force`), and `adopt` fail with a hint instead of reporting success after doing nothing.
 - **Event hooks.** A `hooks` block in `.groverc.json` with `before` and `after` maps for `create`, `review`, and `remove`. A `before` failure stops the command before any change; a failing `after.create` rolls back, a failing `after.review` keeps the worktree. Every hook gets `GROVE_EVENT`, review runs also get `GROVE_PR`, and the older hook keys keep working.
 - **Worktree limit.** `maxWorktrees` in `.groverc.json` makes `grove create` and `grove review` stop at a set number of managed worktrees, so an agent cannot create them without bound. `grove adopt` is not limited.
 - **Parallel-edit warning.** `grove status` and `grove doctor` report files that two or more worktrees changed relative to the base branch, including uncommitted and untracked files. `grove status --check-overlap` prints only the overlaps and exits non-zero, so a hook can run it. `status --json` adds `parallelEdits`.
@@ -61,7 +62,7 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Later
 
-- **Non-interactive audit.** Check that every command has `--json` and never prompts when there is no terminal.
+- **Non-interactive audit, remaining.** `grove clean`, `prune`, `template save`, and `adopt` already fail without a terminal instead of exiting 0. Still open: the same for `template apply`, `skill install`/`uninstall`, `init`, and `analyze --apply`; `--json` for `remove`, `adopt`, `protect`, `unprotect`, `note`, `template list`/`show`, and `skill path`; and `adopt --name`.
 - **Branch freshness hints.** Report branches that are behind the base branch, have no unique commits, lost their upstream, or were deleted remotely.
 - **Monorepo awareness.** JS workspaces already get a per-worktree install instead of `node_modules` symlinks. Next: per-package `afterCreate` targeting and `.env` path resolution across workspace roots.
 - **Smarter ports.** Feed live-process data back into port *assignment* — skip ports that are already bound at create-time — and add support for multiple ports per worktree. (Implement before TUI dashboard — the dashboard reads this enriched port data model.)

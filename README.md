@@ -457,6 +457,7 @@ The name can be an alias, list index, branch, or path.
 
 Removes all grove-managed worktrees, keeping the main working tree intact.
 Worktrees with initialized or retained submodule data require an explicit `--force` and are not forced by confirming changes in another worktree.
+Without a terminal, `grove clean` and `grove prune` fail with a message that names `--yes` instead of exiting 0 without removing anything. Answering `n` at the prompt still prints `Aborted.` and exits 0.
 
 ```sh
 grove clean
@@ -464,6 +465,10 @@ grove clean
 # Preview managed and orphan candidates, including their working-tree status
 grove clean --dry-run
 grove clean --dry-run --json
+
+# Skip the confirmation prompts. Worktrees with uncommitted changes are
+# skipped; add --force to remove them too
+grove clean --yes
 
 # Allow discarding uncommitted changes or local-only submodule commits
 grove clean --force
@@ -569,6 +574,8 @@ grove adopt
 grove adopt feature/legacy
 ```
 
+With several orphans and no terminal, `grove adopt` fails and asks for a branch or path.
+
 ---
 
 ### `grove template`
@@ -580,6 +587,9 @@ Templates live in `$XDG_CONFIG_HOME/grove/templates/` (or `~/.config/grove/templ
 ```sh
 # In a configured project, save the current config as a template
 grove template save nextjs
+
+# Overwrite an existing template without prompting (required without a terminal)
+grove template save nextjs --force
 
 # List saved templates
 grove template list

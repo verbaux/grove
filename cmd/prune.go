@@ -275,13 +275,15 @@ func runPrune(cmd *cobra.Command, args []string) error {
 
 	dirtyConfirmed := false
 	if !pruneYes {
-		var answer string
+		question := fmt.Sprintf("Remove %d worktree(s)? [y/N]", len(merged))
 		if len(dirty) > 0 && !pruneForce {
-			answer = prompt("Some worktrees have changes. Remove all anyway? [y/N]", "n")
-		} else {
-			answer = prompt(fmt.Sprintf("Remove %d worktree(s)? [y/N]", len(merged)), "n")
+			question = "Some worktrees have changes. Remove all anyway? [y/N]"
 		}
-		if answer != "y" && answer != "Y" {
+		ok, err := confirm(question, "with --yes")
+		if err != nil {
+			return err
+		}
+		if !ok {
 			fmt.Println("Aborted.")
 			return nil
 		}

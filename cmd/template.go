@@ -19,6 +19,7 @@ func init() {
 	templateCmd.AddCommand(templateApplyCmd)
 	templateCmd.AddCommand(templateDeleteCmd)
 
+	templateSaveCmd.Flags().BoolP("force", "f", false, "Overwrite an existing template without prompting")
 	templateApplyCmd.Flags().BoolP("force", "f", false, "Overwrite existing .groverc.json without prompting")
 }
 
@@ -84,9 +85,13 @@ func runTemplateSave(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if templates.Exists(name) {
-		answer := prompt(fmt.Sprintf("Template %q already exists. Overwrite? [y/N]", name), "n")
-		if strings.ToLower(answer) != "y" {
+	force, _ := cmd.Flags().GetBool("force")
+	if templates.Exists(name) && !force {
+		ok, err := confirm(fmt.Sprintf("Template %q already exists. Overwrite? [y/N]", name), "with --force")
+		if err != nil {
+			return err
+		}
+		if !ok {
 			fmt.Println("Aborted.")
 			return nil
 		}

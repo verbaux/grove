@@ -87,7 +87,10 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 			fmt.Printf("  [%d] %s → %s\n", i+1, o.Branch, o.Path)
 		}
 		fmt.Println()
-		answer := prompt("Which one? (number)", "")
+		answer, err := promptWithError("Which one? (number)", "")
+		if err != nil {
+			return fmt.Errorf("choice unavailable: %w — pass a branch or path: grove adopt <branch-or-path>", err)
+		}
 		var idx int
 		if _, err := fmt.Sscanf(answer, "%d", &idx); err != nil || idx < 1 || idx > len(orphans) {
 			fmt.Println("Aborted.")

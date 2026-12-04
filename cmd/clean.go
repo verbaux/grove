@@ -16,6 +16,7 @@ import (
 var (
 	cleanDryRun, cleanJSON bool
 	cleanForce             bool
+	cleanYes               bool
 	cleanIncludeProtected  bool
 )
 
@@ -24,6 +25,7 @@ func init() {
 	cleanCmd.Flags().BoolVar(&cleanDryRun, "dry-run", false, "preview managed and orphan cleanup without removing worktrees")
 	cleanCmd.Flags().BoolVar(&cleanJSON, "json", false, "print dry-run result as JSON")
 	cleanCmd.Flags().BoolVar(&cleanForce, "force", false, "remove despite uncommitted changes or initialized submodules")
+	cleanCmd.Flags().BoolVarP(&cleanYes, "yes", "y", false, "skip the confirmation prompts; worktrees with uncommitted changes are skipped unless --force is also set")
 	cleanCmd.Flags().BoolVar(&cleanIncludeProtected, "include-protected", false, "include protected worktrees")
 }
 
@@ -32,7 +34,10 @@ var cleanCmd = &cobra.Command{
 	Short: "Remove all worktrees except the main one",
 	Long: `Remove all grove-managed worktrees, keeping the main working tree intact.
 
-Shows a list of what will be removed and asks for confirmation.
+Shows a list of what will be removed and asks for confirmation. Use --yes to
+skip the prompts; worktrees with uncommitted changes are then skipped unless
+--force is also set. Without a terminal and without --yes, clean fails instead
+of removing nothing.
 Use --dry-run to preview managed and orphan worktrees, or --dry-run --json
 to read the preview as JSON.
 Use --force to remove despite uncommitted changes or initialized submodules.`,
@@ -86,6 +91,18 @@ func runClean(cmd *cobra.Command, args []string) error {
 	if cleanDryRun {
 		return previewClean(s, toRemove, skipped)
 	}
+	// A non-interactive run never silently discards uncommitted work.
+	if cleanYes && len(dirty) > 0 && !cleanForce {
+		var kept []pruneCandidate
+		for _, wt := range toRemove {
+			if hasUncommittedWork(wt.Status) {
+				fmt.Fprintf(os.Stderr, "  skipping %s (%s) — pass --force to remove\n", wt.Alias, wt.Status)
+				continue
+			}
+			kept = append(kept, wt)
+		}
+		toRemove, dirty = kept, nil
+	}
 	for _, wt := range skipped {
 		fmt.Printf("  skipping protected worktree %s — pass --include-protected to remove\n", wt.Alias)
 	}
@@ -95,7 +112,7 @@ func runClean(cmd *cobra.Command, args []string) error {
 		} else {
 			fmt.Println("No removable managed worktrees.")
 		}
-		if _, err := cleanOrphans(s, cleanForce); err != nil {
+		if _, err := cleanOrphans(s, cleanForce, cleanYes); err != nil {
 			return err
 		}
 		return nil
@@ -114,19 +131,20 @@ func runClean(cmd *cobra.Command, args []string) error {
 	fmt.Println()
 
 	dirtyConfirmed := false
-	if len(dirty) > 0 && !cleanForce {
-		answer := prompt("Some worktrees have changes. Remove all anyway? [y/N]", "n")
-		if answer != "y" && answer != "Y" {
+	if !cleanYes {
+		question := fmt.Sprintf("Remove %d worktree(s)? [y/N]", len(toRemove))
+		if len(dirty) > 0 && !cleanForce {
+			question = "Some worktrees have changes. Remove all anyway? [y/N]"
+		}
+		ok, err := confirm(question, "with --yes")
+		if err != nil {
+			return err
+		}
+		if !ok {
 			fmt.Println("Aborted.")
 			return nil
 		}
-		dirtyConfirmed = true
-	} else {
-		answer := prompt(fmt.Sprintf("Remove %d worktree(s)? [y/N]", len(toRemove)), "n")
-		if answer != "y" && answer != "Y" {
-			fmt.Println("Aborted.")
-			return nil
-		}
+		dirtyConfirmed = len(dirty) > 0 && !cleanForce
 	}
 
 	// If one removal fails, keep going — state stays consistent with what was actually removed.
@@ -163,10 +181,14 @@ func runClean(cmd *cobra.Command, args []string) error {
 	fmt.Printf("\nRemoved %d of %d worktree(s).\n", removed, len(toRemove))
 
 	// Phase 2: orphan worktrees (git knows, grove doesn't)
-	if _, err := cleanOrphans(s, cleanForce); err != nil {
+	if _, err := cleanOrphans(s, cleanForce, cleanYes); err != nil {
 		var batchErr *batchRemovalError
 		if !errors.As(err, &batchErr) {
-			return err
+			if len(removalFailures) == 0 {
+				return err
+			}
+			// Keep the managed failures visible next to the orphan-phase error.
+			return newBatchRemovalError(append(removalFailures, err))
 		}
 		removalFailures = append(removalFailures, batchErr.failures...)
 	}
@@ -174,7 +196,7 @@ func runClean(cmd *cobra.Command, args []string) error {
 	return newBatchRemovalError(removalFailures)
 }
 
-func cleanOrphans(s state.State, force bool) (int, error) {
+func cleanOrphans(s state.State, force, yes bool) (int, error) {
 	orphans, err := findOrphans(s)
 	if err != nil {
 		return 0, err
@@ -203,20 +225,37 @@ func cleanOrphans(s state.State, force bool) (int, error) {
 	}
 	fmt.Println()
 
+	if yes && len(dirty) > 0 && !force {
+		var kept []orphanWorktree
+		for _, o := range orphans {
+			if statuses[o.Path] != "clean" {
+				fmt.Fprintf(os.Stderr, "  skipping orphan %s (%s) — pass --force to remove\n", o.Branch, statuses[o.Path])
+				continue
+			}
+			kept = append(kept, o)
+		}
+		orphans, dirty = kept, nil
+		if len(orphans) == 0 {
+			fmt.Println("Skipped orphan cleanup.")
+			return 0, nil
+		}
+	}
+
 	dirtyConfirmed := false
-	if len(dirty) > 0 && !force {
-		answer := prompt("Some orphan worktrees have changes. Remove all anyway? [y/N]", "n")
-		if answer != "y" && answer != "Y" {
+	if !yes {
+		question := fmt.Sprintf("Remove %d orphan worktree(s)? [y/N]", len(orphans))
+		if len(dirty) > 0 && !force {
+			question = "Some orphan worktrees have changes. Remove all anyway? [y/N]"
+		}
+		ok, err := confirm(question, "with --yes")
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
 			fmt.Println("Skipped orphan cleanup.")
 			return 0, nil
 		}
-		dirtyConfirmed = true
-	} else {
-		answer := prompt(fmt.Sprintf("Remove %d orphan worktree(s)? [y/N]", len(orphans)), "n")
-		if answer != "y" && answer != "Y" {
-			fmt.Println("Skipped orphan cleanup.")
-			return 0, nil
-		}
+		dirtyConfirmed = len(dirty) > 0 && !force
 	}
 
 	var removed int

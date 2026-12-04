@@ -256,6 +256,18 @@ func promptWithError(question, defaultVal string) (string, error) {
 	return line, nil
 }
 
+// confirm asks a yes/no question and reports whether the answer was y or Y.
+// When stdin ends before an answer, it returns an error that names the flag
+// that skips the question, so a non-interactive run fails instead of looking
+// like a "no".
+func confirm(question, skipFlag string) (bool, error) {
+	answer, err := promptWithError(question, "n")
+	if err != nil {
+		return false, fmt.Errorf("confirmation unavailable: %w — rerun %s to continue without a prompt", err, skipFlag)
+	}
+	return answer == "y" || answer == "Y", nil
+}
+
 // parsePortRange parses "min-max" into a PortRange.
 func parsePortRange(s string) (config.PortRange, error) {
 	parts := strings.Split(s, "-")

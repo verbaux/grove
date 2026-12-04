@@ -237,6 +237,7 @@ Protected worktrees are skipped by `clean` and `prune`, and `remove` refuses the
 grove clean --dry-run         # preview managed and orphan worktrees and skipped entries
 grove clean --dry-run --json  # read the preview as JSON
 grove clean          # removes ALL managed worktrees, offers to remove orphans
+grove clean --yes    # no prompts; worktrees with changes are skipped unless --force is also set
 grove clean --force  # allow discarding changes or local-only submodule commits
 grove clean --include-protected  # include protected worktrees too
 ```
@@ -267,6 +268,7 @@ Use `--dry-run --json` when an agent or script needs to inspect prune candidates
 ## Rules
 
 - NEVER use `git worktree add/remove` directly when Grove is available — bypasses state tracking.
+- Without a terminal, `clean` and `prune` fail unless you pass `--yes`; `template save` needs `--force` to overwrite; `adopt` with several orphans needs a branch or path. Do not add `--yes` or `--force` until the user has approved the removals.
 - Before running `grove clean`, show the user the `--dry-run` output with the intended flags and confirm the listed removals.
 - Protected worktrees are intentional; do not pass `--include-protected` unless the user explicitly asks.
 - `grove analyze --apply` and `--apply --clean` mutate `.groverc.json`; show the planned diff (use `--dry-run`) and confirm with the user before running without `--yes`.
