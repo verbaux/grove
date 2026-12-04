@@ -272,10 +272,19 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 
 	env := groveEnv(cfg, wt.Alias, wt.Branch, wt.Path, wt.Port)
 	if !pathMissing {
-		if err := runLifecycleHook("beforeRemove", cfg.BeforeRemove, wt.Path, env); err != nil {
+		dir, err := projectDir(root, wt.Path)
+		if err != nil {
 			return false, err
 		}
-		if err := runEventHooks(cfg, config.HookBefore, config.EventRemove, wt.Path, env, 0, removeOut(), false); err != nil {
+		// Removal must not depend on the branch containing the subdirectory.
+		if err := requireProjectDir(wt.Path, dir); err != nil {
+			fmt.Fprintf(os.Stderr, "  warning: %v; running remove hooks in the worktree's top\n", err)
+			dir = wt.Path
+		}
+		if err := runLifecycleHook("beforeRemove", cfg.BeforeRemove, dir, env); err != nil {
+			return false, err
+		}
+		if err := runEventHooks(cfg, config.HookBefore, config.EventRemove, dir, env, 0, removeOut(), false); err != nil {
 			return false, err
 		}
 	}

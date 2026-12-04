@@ -19,7 +19,9 @@ func init() {
 var execCmd = &cobra.Command{
 	Use:   "exec <name-or-number> -- <command> [args...]",
 	Short: "Run a command inside a worktree",
-	Long: `Run a command with the worktree as its working directory.
+	Long: `Run a command inside a worktree. The working directory is the worktree's
+counterpart of the directory that holds .groverc.json: the worktree's top,
+unless .groverc.json is in a subdirectory of the repository.
 
 The command gets GROVE_PATH and GROVE_BRANCH, plus GROVE_ALIAS and GROVE_PORT
 for managed worktrees. It also gets COMPOSE_PROJECT_NAME when composeProject is
@@ -111,5 +113,12 @@ func execTarget(root, query string) (string, []string, error) {
 			env = append(env, kv)
 		}
 	}
-	return resolved.Path, append(env, grove...), nil
+	dir, err := projectDir(root, resolved.Path)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := requireProjectDir(resolved.Path, dir); err != nil {
+		return "", nil, err
+	}
+	return dir, append(env, grove...), nil
 }

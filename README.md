@@ -379,7 +379,7 @@ grove exec 3 -- git status --short
 grove exec auth -- sh -c 'npm run dev -- --port "$GROVE_PORT"'
 ```
 
-The command runs in the worktree directory with `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS` and `GROVE_PORT` for managed worktrees, and `COMPOSE_PROJECT_NAME` when `composeProject` is enabled. It runs without a shell (use `sh -c` for pipes and `&&`) and replaces the grove process, so the exit code passes through unchanged. Not supported on Windows.
+The command runs in the worktree directory (or the subdirectory that matches [a config in a subdirectory](#config-in-a-subdirectory)) with `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS` and `GROVE_PORT` for managed worktrees, and `COMPOSE_PROJECT_NAME` when `composeProject` is enabled. It runs without a shell (use `sh -c` for pipes and `&&`) and replaces the grove process, so the exit code passes through unchanged. Not supported on Windows.
 
 ---
 
@@ -887,6 +887,10 @@ Directory structure is preserved. If you have `apps/api/.env.local`, the copy la
 
 Copies keep the source file permissions (a `0600` `.env` stays `0600`). Other git worktrees nested under the project (when `worktreeDir` points inside it) are skipped.
 
+### Config in a subdirectory
+
+In a monorepo, `.groverc.json` can live in a subdirectory, for example `apps/web`. Grove then works in the same subdirectory of each worktree: `.env*` files from `apps/web` are copied to `<worktree>/apps/web`, `symlink` and `copyDirs` entries are created there, and hooks and `grove exec` run there. `GROVE_PATH` is still the top of the worktree. If a branch has no such subdirectory, `grove create`, `grove sync`, and `grove exec` fail with an error that names it.
+
 ## How symlinks work
 
 Instead of running `npm install` in each worktree (slow), Grove creates a symlink from the new worktree's `node_modules` to the original. Both worktrees share the same `node_modules` on disk.
@@ -917,7 +921,7 @@ Or an array of commands — run sequentially, fail-fast:
 }
 ```
 
-Each command runs in the worktree directory via `sh -c`, so pipes, `&&`, subshells all work. The `$GROVE_*` env vars are available in every command.
+Each command runs in the worktree directory via `sh -c` (in the matching subdirectory when [the config is in a subdirectory](#config-in-a-subdirectory)), so pipes, `&&`, subshells all work. The `$GROVE_*` env vars are available in every command.
 
 ### Remove hooks
 
@@ -935,7 +939,7 @@ Each command runs in the worktree directory via `sh -c`, so pipes, `&&`, subshel
 
 Remove hooks run only for Grove-managed worktrees removed by `grove remove`, `grove clean`, or `grove prune`. Orphan cleanup does not run them.
 
-`beforeRemove` runs in the worktree directory before deletion; failure stops removal. `afterRemove` runs from the project root after the worktree is removed and `.grove/state.json` is updated. Stale state entries whose path is already gone are cleaned without hooks.
+`beforeRemove` runs in the worktree directory (the matching subdirectory when [the config is in a subdirectory](#config-in-a-subdirectory), or the worktree's top if that subdirectory is missing) before deletion; failure stops removal. `afterRemove` runs from the project root after the worktree is removed and `.grove/state.json` is updated. Stale state entries whose path is already gone are cleaned without hooks.
 
 ### Event hooks
 

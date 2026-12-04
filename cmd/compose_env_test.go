@@ -198,10 +198,9 @@ func TestSetCopiedEnvPortRemovesCopiesOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Config{PortEnv: []string{"PORT"}}
-	entry := state.WorktreeEntry{Path: wt, Port: 4000}
 
 	// The second file is missing, so the rewrite fails after the first succeeds.
-	if err := setCopiedEnvPort(cfg, entry, []string{".env", ".env.missing"}); err == nil {
+	if err := setCopiedEnvPort(cfg, wt, 4000, []string{".env", ".env.missing"}); err == nil {
 		t.Fatal("expected an error")
 	}
 	if _, err := os.Stat(filepath.Join(wt, ".env")); !os.IsNotExist(err) {

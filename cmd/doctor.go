@@ -107,6 +107,14 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 
 	diags = append(diags, diagConfigRange(cfg)...)
 	symlinkPaths, pathDiags := expandDoctorPaths(root, cfg)
+	prefix := ""
+	if len(symlinkPaths) > 0 {
+		var prefixErr error
+		if prefix, prefixErr = git.PathPrefix(root); prefixErr != nil {
+			pathDiags = append(pathDiags, diagnostic{levelError, fmt.Sprintf("cannot check symlinks: locate %s in the repository: %v", config.FileName, prefixErr)})
+			symlinkPaths = nil
+		}
+	}
 
 	s, err := state.Load(root)
 	if err != nil {
@@ -166,7 +174,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 			}
 		}
 
-		symlinkFixes, symlinkDiags := fixBrokenSymlinks(root, symlinkPaths, s)
+		symlinkFixes, symlinkDiags := fixBrokenSymlinks(root, prefix, symlinkPaths, s)
 		fixes = append(fixes, symlinkFixes...)
 		diags = append(diags, symlinkDiags...)
 	}
@@ -176,7 +184,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 		diags = append(diags, diagOrphans(s, worktrees)...)
 	}
 	diags = append(diags, diagConfigDrift(cfg, s)...)
-	diags = append(diags, diagSymlinks(root, symlinkPaths, s)...)
+	diags = append(diags, diagSymlinks(root, prefix, symlinkPaths, s)...)
 	diags = append(diags, diagPortCollisions(s)...)
 	diags = append(diags, diagParallelEdits(root, cfg, s)...)
 	diags = append(diags, pathDiags...)
@@ -275,11 +283,15 @@ type brokenSymlinkCandidate struct {
 	alias  string
 	branch string
 	path   string
-	name   string
-	link   string
+	// dir is the directory in the worktree that corresponds to root.
+	dir  string
+	name string
+	link string
 }
 
-func fixBrokenSymlinks(root string, symlinks []string, snapshot state.State) ([]doctorFix, []diagnostic) {
+// fixBrokenSymlinks repairs broken links in every worktree. prefix is the
+// path of root relative to the top of the repository.
+func fixBrokenSymlinks(root, prefix string, symlinks []string, snapshot state.State) ([]doctorFix, []diagnostic) {
 	aliases := make([]string, 0, len(snapshot.Worktrees))
 	for alias := range snapshot.Worktrees {
 		aliases = append(aliases, alias)
@@ -290,8 +302,9 @@ func fixBrokenSymlinks(root string, symlinks []string, snapshot state.State) ([]
 	seen := make(map[string]bool)
 	for _, alias := range aliases {
 		entry := snapshot.Worktrees[alias]
+		dir := filepath.Join(entry.Path, prefix)
 		for _, name := range symlinks {
-			link := filepath.Join(entry.Path, name)
+			link := filepath.Join(dir, name)
 			if seen[link] {
 				continue
 			}
@@ -304,7 +317,7 @@ func fixBrokenSymlinks(root string, symlinks []string, snapshot state.State) ([]
 				continue
 			}
 			candidates = append(candidates, brokenSymlinkCandidate{
-				alias: alias, branch: entry.Branch, path: entry.Path, name: name, link: link,
+				alias: alias, branch: entry.Branch, path: entry.Path, dir: dir, name: name, link: link,
 			})
 		}
 	}
@@ -329,7 +342,7 @@ func fixBrokenSymlinks(root string, symlinks []string, snapshot state.State) ([]
 			continue
 		}
 
-		repaired, err := files.RepairBrokenSymlink(root, candidate.path, candidate.name)
+		repaired, err := files.RepairBrokenSymlink(root, candidate.dir, candidate.name)
 		if err != nil {
 			fixes = append(fixes, doctorFix{
 				Action: "repair-symlink", Target: candidate.link, Status: "failed", Message: err.Error(),
@@ -468,7 +481,9 @@ func diagOrphans(s state.State, worktrees []git.Worktree) []diagnostic {
 	return out
 }
 
-func diagSymlinks(root string, symlinks []string, s state.State) []diagnostic {
+// diagSymlinks checks the links in every worktree. prefix is the path of root
+// relative to the top of the repository.
+func diagSymlinks(root, prefix string, symlinks []string, s state.State) []diagnostic {
 	var out []diagnostic
 	checked := 0
 	broken := 0
@@ -476,7 +491,7 @@ func diagSymlinks(root string, symlinks []string, s state.State) []diagnostic {
 	for _, alias := range slices.Sorted(maps.Keys(s.Worktrees)) {
 		entry := s.Worktrees[alias]
 		for _, name := range symlinks {
-			link := filepath.Join(entry.Path, name)
+			link := filepath.Join(entry.Path, prefix, name)
 			info, err := os.Lstat(link)
 			if err != nil {
 				continue

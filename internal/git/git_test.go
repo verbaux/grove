@@ -678,3 +678,20 @@ func TestDefaultBranch(t *testing.T) {
 		t.Errorf("DefaultBranch() = %q, want %q", got, currentBranch(t, dir))
 	}
 }
+
+func TestPathPrefix(t *testing.T) {
+	dir := setupTestRepo(t)
+	sub := filepath.Join(dir, "apps", "web")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{dir: "", sub: filepath.Join("apps", "web")} {
+		got, err := PathPrefix(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("PathPrefix(%q) = %q, want %q", path, got, want)
+		}
+	}
+}

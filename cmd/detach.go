@@ -85,10 +85,14 @@ func runDetach(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	printExpansionWarnings("symlink", actionableExpansionWarnings(symlinks.Warnings))
+	setupDir, err := projectDir(root, worktreePath)
+	if err != nil {
+		return err
+	}
 	removed := 0
 	removalFailures := 0
 	for _, name := range symlinks.Paths {
-		link := filepath.Join(worktreePath, name)
+		link := filepath.Join(setupDir, name)
 		fi, err := os.Lstat(link)
 		if err != nil {
 			if !os.IsNotExist(err) {

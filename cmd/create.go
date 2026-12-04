@@ -170,6 +170,10 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	if err != nil {
 		return result, err
 	}
+	setupDir, err := projectDir(root, worktreePath)
+	if err != nil {
+		return result, err
+	}
 	copyDirs := config.PathExpansion{}
 	copyDirsEnabled := cfg.ShouldCopyDirs(detach)
 	if copyDirsEnabled {
@@ -229,7 +233,11 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		}
 	}()
 
-	copied, err := files.CopyEnvFiles(root, worktreePath)
+	if err := requireProjectDir(worktreePath, setupDir); err != nil {
+		setupErr = err
+		return result, setupErr
+	}
+	copied, err := files.CopyEnvFiles(root, setupDir)
 	if err != nil {
 		setupErr = err
 		return result, setupErr
@@ -240,7 +248,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	if len(copied) > 0 && !quiet {
 		fmt.Printf("  ✓ copied %d .env file(s)\n", len(copied))
 	}
-	if err := setEnvVars(worktreePath, copied, portEnvValues(cfg, port)); err != nil {
+	if err := setEnvVars(setupDir, copied, portEnvValues(cfg, port)); err != nil {
 		setupErr = fmt.Errorf("set port in .env files: %w", err)
 		return result, setupErr
 	}
@@ -255,7 +263,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	} else {
 		var symlinked []string
 		for _, name := range symlinks.Paths {
-			created, err := files.Symlink(root, worktreePath, name)
+			created, err := files.Symlink(root, setupDir, name)
 			if err != nil {
 				if errors.Is(err, files.ErrSymlinkDestinationConflict) {
 					result.SkippedSymlinks = append(result.SkippedSymlinks, name)
@@ -280,7 +288,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	var copiedDirs []string
 	for _, name := range copyDirs.Paths {
 		src := filepath.Join(root, name)
-		dst := filepath.Join(worktreePath, name)
+		dst := filepath.Join(setupDir, name)
 		copied, err := files.CopyDir(src, dst)
 		if err != nil {
 			setupErr = fmt.Errorf("copy %s: %w", name, err)
@@ -302,7 +310,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 			if !quiet {
 				fmt.Printf("  running afterDetachedCreate [%d/%d]: %s\n", i+1, len(cfg.AfterDetachedCreate), command)
 			}
-			if err := runShellIO(command, worktreePath, hookEnv, hookStdout, os.Stderr); err != nil {
+			if err := runShellIO(command, setupDir, hookEnv, hookStdout, os.Stderr); err != nil {
 				setupErr = fmt.Errorf("afterDetachedCreate command %d failed: %w", i+1, err)
 				return result, setupErr
 			}
@@ -316,7 +324,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		if !quiet {
 			fmt.Printf("  running [%d/%d]: %s\n", i+1, len(cfg.AfterCreate), command)
 		}
-		if err := runShellIO(command, worktreePath, hookEnv, hookStdout, os.Stderr); err != nil {
+		if err := runShellIO(command, setupDir, hookEnv, hookStdout, os.Stderr); err != nil {
 			setupErr = fmt.Errorf("afterCreate command %d failed: %w", i+1, err)
 			return result, setupErr
 		}
@@ -325,7 +333,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		fmt.Println("  ✓ afterCreate done")
 	}
 
-	if err := runEventHooks(cfg, config.HookAfter, config.EventCreate, worktreePath, hookEnv, pr, hookStdout, quiet); err != nil {
+	if err := runEventHooks(cfg, config.HookAfter, config.EventCreate, setupDir, hookEnv, pr, hookStdout, quiet); err != nil {
 		setupErr = err
 		return result, setupErr
 	}

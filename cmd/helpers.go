@@ -34,6 +34,35 @@ func composeProjectName(prefix, alias string) string {
 	return strings.TrimLeft(name, "-_")
 }
 
+// projectDir returns the directory in worktreePath that corresponds to root.
+// When .groverc.json is in a subdirectory of the repository, configured
+// paths, copied .env files, and hooks are relative to that subdirectory in
+// every worktree, not to the worktree's top.
+func projectDir(root, worktreePath string) (string, error) {
+	prefix, err := git.PathPrefix(root)
+	if err != nil {
+		return "", fmt.Errorf("locate %s in the repository: %w", config.FileName, err)
+	}
+	return filepath.Join(worktreePath, prefix), nil
+}
+
+// requireProjectDir returns an error when dir, the result of projectDir for
+// worktreePath, is not a directory in that worktree.
+func requireProjectDir(worktreePath, dir string) error {
+	info, err := os.Stat(dir)
+	if err == nil && info.IsDir() {
+		return nil
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	rel, err := filepath.Rel(worktreePath, dir)
+	if err != nil {
+		rel = dir
+	}
+	return fmt.Errorf("worktree %s has no %s, the directory that holds %s", worktreePath, rel, config.FileName)
+}
+
 // setEnvVars is files.SetEnvVars; tests replace it to force a failure.
 var setEnvVars = files.SetEnvVars
 

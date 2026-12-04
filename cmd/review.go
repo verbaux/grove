@@ -289,7 +289,10 @@ func runReviewCheckout(number string) error {
 
 	// The worktree exists and is tracked by now, so a failing hook is reported
 	// after the result instead of rolling it back.
-	hookErr := runEventHooks(cfg, config.HookAfter, config.EventReview, result.Path, groveEnv(cfg, alias, branch, result.Path, result.Port), pr.Number, out, false)
+	hookDir, hookErr := projectDir(root, result.Path)
+	if hookErr == nil {
+		hookErr = runEventHooks(cfg, config.HookAfter, config.EventReview, hookDir, groveEnv(cfg, alias, branch, result.Path, result.Port), pr.Number, out, false)
+	}
 	if hookErr != nil {
 		hookErr = fmt.Errorf("worktree %q was created and kept: %w", alias, hookErr)
 	}

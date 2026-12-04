@@ -674,7 +674,7 @@ func TestDiagSymlinksBroken(t *testing.T) {
 	s := state.State{Worktrees: map[string]state.WorktreeEntry{
 		"a": {Path: wtDir, Branch: "a"},
 	}}
-	diags := diagSymlinks(t.TempDir(), cfg.Symlink, s)
+	diags := diagSymlinks(t.TempDir(), "", cfg.Symlink, s)
 	hasError := false
 	for _, d := range diags {
 		if d.Level == levelError {
@@ -833,7 +833,7 @@ func TestDiagSymlinksHealthy(t *testing.T) {
 	s := state.State{Worktrees: map[string]state.WorktreeEntry{
 		"a": {Path: wtDir, Branch: "a"},
 	}}
-	diags := diagSymlinks(root, cfg.Symlink, s)
+	diags := diagSymlinks(root, "", cfg.Symlink, s)
 	if len(diags) != 1 || diags[0].Level != levelOK {
 		t.Errorf("expected single ok, got %v", diags)
 	}
@@ -1035,7 +1035,7 @@ func TestSymlinkChecksFollowLinkAsOSDoes(t *testing.T) {
 			if status != tc.status {
 				t.Errorf("status = %q, want %q", status, tc.status)
 			}
-			diags := diagSymlinks(root, []string{"deps"}, state.State{Worktrees: map[string]state.WorktreeEntry{
+			diags := diagSymlinks(root, "", []string{"deps"}, state.State{Worktrees: map[string]state.WorktreeEntry{
 				"a": {Path: wt, Branch: "a"},
 			}})
 			if len(diags) != 1 || diags[0].Level != tc.level || !strings.Contains(diags[0].Message, tc.message) {

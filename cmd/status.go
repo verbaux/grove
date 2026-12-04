@@ -163,6 +163,12 @@ func buildStatus(root string, cfg config.Config, s state.State, selected string)
 		return statusJSONResult{}, err
 	}
 	symlinkPaths := inspectionPaths(symlinks)
+	prefix := ""
+	if len(symlinkPaths) > 0 {
+		if prefix, err = git.PathPrefix(root); err != nil {
+			return statusJSONResult{}, err
+		}
+	}
 	base := resolvedBaseBranch(cfg)
 	orphans, err := findOrphans(s)
 	if err != nil {
@@ -213,7 +219,7 @@ func buildStatus(root string, cfg config.Config, s state.State, selected string)
 			Upstream:       upstreamStatus(entry.Branch),
 		}
 		if !entry.Detached {
-			row.SymlinkStatus, row.SymlinkMismatches = symlinkStatus(root, entry.Path, symlinkPaths)
+			row.SymlinkStatus, row.SymlinkMismatches = symlinkStatus(root, filepath.Join(entry.Path, prefix), symlinkPaths)
 		}
 		if isDirtyStatus(row.WorktreeStatus) {
 			result.Summary.Dirty++

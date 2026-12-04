@@ -82,7 +82,19 @@ func groveCreatedPaths(root string, cfg config.Config) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(inspectionPaths(symlinks), inspectionPaths(copyDirs)...), nil
+	paths := append(inspectionPaths(symlinks), inspectionPaths(copyDirs)...)
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	// git reports changed files relative to the top of the worktree.
+	prefix, err := git.PathPrefix(root)
+	if err != nil {
+		return nil, err
+	}
+	for i, p := range paths {
+		paths[i] = filepath.Join(prefix, p)
+	}
+	return paths, nil
 }
 
 // isUnderAny reports whether file equals one of paths or lies inside it.

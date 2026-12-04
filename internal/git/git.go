@@ -457,6 +457,16 @@ func OriginHeads(root string) (string, map[string]bool, error) {
 	return remoteURL, heads, nil
 }
 
+// PathPrefix returns the path of dir relative to the top of its working
+// tree, in the OS path format. It is empty when dir is the top.
+func PathPrefix(dir string) (string, error) {
+	out, err := runStdout("-C", dir, "rev-parse", "--show-prefix")
+	if err != nil {
+		return "", err
+	}
+	return filepath.FromSlash(strings.TrimSuffix(out, "/")), nil
+}
+
 // DefaultBranch returns the repository's default branch (e.g. "main").
 // Prefers the remote's HEAD (origin/HEAD); falls back to the main worktree's
 // branch. Returns "" if neither can be determined.

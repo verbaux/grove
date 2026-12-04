@@ -49,6 +49,8 @@ they change.`,
 }
 
 type syncResult struct {
+	// dir is the worktree's project directory; it is not part of the output.
+	dir               string
 	Alias             string   `json:"alias"`
 	Branch            string   `json:"branch"`
 	Path              string   `json:"path"`
@@ -173,9 +175,16 @@ func applySyncFiles(root string, cfg config.Config, alias string, entry state.Wo
 	if err != nil {
 		return run.result, run.conflicts, err
 	}
+	if run.dir, err = projectDir(root, entry.Path); err != nil {
+		return run.result, run.conflicts, err
+	}
+	if err := requireProjectDir(entry.Path, run.dir); err != nil {
+		return run.result, run.conflicts, err
+	}
+	run.result.dir = run.dir
 	run.skipUnexpanded(symlinks.Warnings, copyDirs.Warnings, quiet)
 
-	copiedEnv, err := ops.CopyMissingEnvFiles(root, entry.Path)
+	copiedEnv, err := ops.CopyMissingEnvFiles(root, run.dir)
 	if err != nil {
 		return run.result, run.conflicts, err
 	}
@@ -207,7 +216,9 @@ func expandSyncPaths(root string, cfg config.Config, detached bool) (symlinks, c
 
 // syncRun collects what the file steps of one sync do or skip.
 type syncRun struct {
-	root      string
+	root string
+	// dir is the directory in the worktree that corresponds to root.
+	dir       string
 	ops       syncFiles
 	result    syncResult
 	conflicts []syncConflict
@@ -230,7 +241,7 @@ func (r *syncRun) skipUnexpanded(symlinks, copyDirs []config.PathExpansionWarnin
 func (r *syncRun) createSymlinks(names []string) (bool, error) {
 	blocked := false
 	for _, name := range names {
-		created, err := r.ops.Symlink(r.root, r.result.Path, name)
+		created, err := r.ops.Symlink(r.root, r.dir, name)
 		if errors.Is(err, files.ErrSymlinkDestinationConflict) {
 			r.result.SkippedSymlinks = append(r.result.SkippedSymlinks, name)
 			r.conflicts = append(r.conflicts, syncConflict{Kind: "symlink", Path: name, Reason: "destination already exists and is not a symlink"})
@@ -249,7 +260,7 @@ func (r *syncRun) createSymlinks(names []string) (bool, error) {
 
 func (r *syncRun) copyDirs(names []string) error {
 	for _, name := range names {
-		dst := filepath.Join(r.result.Path, name)
+		dst := filepath.Join(r.dir, name)
 		if found, err := r.ops.Exists(dst); err != nil {
 			return err
 		} else if found {
@@ -272,14 +283,14 @@ func (r *syncRun) copyDirs(names []string) error {
 // setCopiedEnvPort applies portEnv to the .env files that this sync copied.
 // If that fails, it removes the copies: a later sync skips files that already
 // exist, so they would otherwise keep the port of the main worktree.
-func setCopiedEnvPort(cfg config.Config, entry state.WorktreeEntry, copied []string) error {
-	err := setEnvVars(entry.Path, copied, portEnvValues(cfg, entry.Port))
+func setCopiedEnvPort(cfg config.Config, dir string, port int, copied []string) error {
+	err := setEnvVars(dir, copied, portEnvValues(cfg, port))
 	if err == nil {
 		return nil
 	}
 	errs := []error{fmt.Errorf("set port in .env files: %w", err)}
 	for _, rel := range copied {
-		if rmErr := os.Remove(filepath.Join(entry.Path, rel)); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+		if rmErr := os.Remove(filepath.Join(dir, rel)); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
 			errs = append(errs, rmErr)
 		}
 	}
@@ -291,7 +302,8 @@ func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias s
 	if err != nil {
 		return result, err
 	}
-	if err := setCopiedEnvPort(cfg, entry, result.CopiedEnv); err != nil {
+	dir := result.dir
+	if err := setCopiedEnvPort(cfg, dir, entry.Port, result.CopiedEnv); err != nil {
 		return result, err
 	}
 
@@ -302,7 +314,7 @@ func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias s
 		}
 		env := groveEnv(cfg, alias, entry.Branch, entry.Path, entry.Port)
 		for i, command := range cfg.AfterCreate {
-			if err := runShellIO(command, entry.Path, env, hookStdout, os.Stderr); err != nil {
+			if err := runShellIO(command, dir, env, hookStdout, os.Stderr); err != nil {
 				return result, fmt.Errorf("afterCreate command %d failed: %w", i+1, err)
 			}
 			result.RanHooks = append(result.RanHooks, command)
