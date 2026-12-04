@@ -33,6 +33,8 @@ type adoptResult struct {
 	Branch string `json:"branch"`
 	Path   string `json:"path"`
 	Port   int    `json:"port"`
+	// Ports holds the extra named ports; omitted when the config has none.
+	Ports map[string]int `json:"ports,omitempty"`
 }
 
 // adoptOut keeps progress messages off stdout when --json owns it.
@@ -149,15 +151,15 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("alias %q already exists — choose a different one", alias)
 	}
 
-	port, err := adoptWorktree(root, cfg, target, alias)
+	port, named, err := adoptWorktree(root, cfg, target, alias)
 	if err != nil {
 		return err
 	}
 
 	if adoptJSON {
-		return printJSON(adoptResult{Alias: alias, Branch: target.Branch, Path: target.Path, Port: port})
+		return printJSON(adoptResult{Alias: alias, Branch: target.Branch, Path: target.Path, Port: port, Ports: named})
 	}
-	fmt.Printf("Worktree %q adopted (%s, port %d).\n", alias, target.Path, port)
+	fmt.Printf("Worktree %q adopted (%s, port %s).\n", alias, target.Path, portsText(port, named))
 	return nil
 }
 
@@ -173,12 +175,13 @@ func findOrphan(orphans []orphanWorktree, query string) orphanWorktree {
 	return orphanWorktree{}
 }
 
-func adoptWorktree(root string, cfg config.Config, target orphanWorktree, alias string) (int, error) {
+func adoptWorktree(root string, cfg config.Config, target orphanWorktree, alias string) (int, map[string]int, error) {
 	if err := validateAlias(alias); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
 	var port int
+	var named map[string]int
 	if err := state.Update(root, func(latest *state.State) error {
 		if latest.AliasExists(alias) {
 			return fmt.Errorf("alias %q already exists — choose a different one", alias)
@@ -207,22 +210,22 @@ func adoptWorktree(root string, cfg config.Config, target orphanWorktree, alias 
 		}
 
 		portMin, portMax := cfg.ResolvedPortRange()
-		used := make(map[int]bool)
-		for _, entry := range latest.Worktrees {
-			if entry.Port != 0 {
-				used[entry.Port] = true
-			}
-		}
-		allocated, err := ports.Allocate(alias, portMin, portMax, used)
+		allocated, allocatedNamed, err := ports.AllocateSet(alias, cfg.PortNames(), portMin, portMax, statePorts(*latest))
 		if err != nil {
 			return fmt.Errorf("port allocation: %w", err)
 		}
-		port = allocated
-		return latest.Add(alias, target.Branch, target.Path, port)
+		port, named = allocated, allocatedNamed
+		if err := latest.Add(alias, target.Branch, target.Path, port); err != nil {
+			return err
+		}
+		if len(named) > 0 {
+			return latest.SetPorts(alias, named)
+		}
+		return nil
 	}); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	return port, nil
+	return port, named, nil
 }
 
 func containsOrphanWorktree(worktrees []git.Worktree, target orphanWorktree) bool {

@@ -69,10 +69,14 @@ type symlinkMismatch struct {
 }
 
 type statusRow struct {
-	Alias             string            `json:"alias"`
-	Branch            string            `json:"branch"`
-	Path              string            `json:"path"`
-	Port              int               `json:"port,omitempty"`
+	Alias  string         `json:"alias"`
+	Branch string         `json:"branch"`
+	Path   string         `json:"path"`
+	Port   int            `json:"port,omitempty"`
+	Ports  map[string]int `json:"ports,omitempty"`
+	// MissingPorts names ports in the config's "ports" key that state does
+	// not assign to this worktree.
+	MissingPorts      []string          `json:"missingPorts,omitempty"`
 	Protected         bool              `json:"protected,omitempty"`
 	Detached          bool              `json:"detached,omitempty"`
 	Note              string            `json:"note,omitempty"`
@@ -181,8 +185,8 @@ func buildStatus(root string, cfg config.Config, s state.State, selected string)
 
 	portCounts := make(map[int]int)
 	for _, entry := range s.Worktrees {
-		if entry.Port != 0 {
-			portCounts[entry.Port]++
+		for _, p := range entry.AssignedPorts() {
+			portCounts[p]++
 		}
 	}
 
@@ -208,13 +212,15 @@ func buildStatus(root string, cfg config.Config, s state.State, selected string)
 			Branch:         entry.Branch,
 			Path:           entry.Path,
 			Port:           entry.Port,
+			Ports:          entry.Ports,
+			MissingPorts:   missingPorts(cfg, entry),
 			Protected:      entry.Protected,
 			Detached:       entry.Detached,
 			Note:           entry.Note,
 			WorktreeStatus: worktreeStatus(entry.Path),
 			ConfigStatus:   configStatus(entry.ConfigHash, currentHash),
 			SymlinkStatus:  "detached",
-			PortStatus:     portStatus(entry.Port, portCounts),
+			PortStatus:     portStatus(entry, portCounts),
 			Freshness:      freshnessStatus(entry.Branch, base),
 			Upstream:       upstreamStatus(entry.Branch),
 		}
@@ -370,14 +376,28 @@ func checkSymlinkDestination(root, name, target string, actual os.FileInfo) *sym
 	return &symlinkMismatch{Name: name, Actual: target, Expected: expected}
 }
 
-func portStatus(port int, counts map[int]int) string {
-	if port == 0 {
+// portStatus reports the first port of entry that another entry also holds,
+// checking the primary port and then the named ports, or else the primary port.
+func portStatus(entry state.WorktreeEntry, counts map[int]int) string {
+	if entry.Port == 0 {
 		return "missing"
 	}
-	if counts[port] > 1 {
-		return fmt.Sprintf("collision on %d", port)
+	for _, p := range entry.AssignedPorts() {
+		if counts[p] > 1 {
+			return fmt.Sprintf("collision on %d", p)
+		}
 	}
-	return fmt.Sprintf("%d", port)
+	return fmt.Sprintf("%d", entry.Port)
+}
+
+func missingPorts(cfg config.Config, entry state.WorktreeEntry) []string {
+	var missing []string
+	for _, name := range cfg.PortNames() {
+		if _, ok := entry.Ports[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	return missing
 }
 
 func freshnessStatus(branch, base string) string {
@@ -456,6 +476,15 @@ func printStatus(result statusJSONResult) {
 	}
 	if len(gone) > 0 {
 		fmt.Printf("Upstream gone: %s — the remote branch was deleted at the last fetch. Check 'grove prune --dry-run' for merged branches, or 'grove prune --stale --dry-run' for branches deleted without a merge.\n", strings.Join(gone, ", "))
+	}
+	var unassigned []string
+	for _, row := range result.Worktrees {
+		if len(row.MissingPorts) > 0 {
+			unassigned = append(unassigned, fmt.Sprintf("%s (%s)", row.Alias, strings.Join(row.MissingPorts, ", ")))
+		}
+	}
+	if len(unassigned) > 0 {
+		fmt.Printf("Unassigned ports: %s — the config added these ports after the worktree was created. Recreate the worktree to get them.\n", strings.Join(unassigned, "; "))
 	}
 	printParallelEdits(result.ParallelEdits)
 }

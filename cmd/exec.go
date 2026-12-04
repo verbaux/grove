@@ -23,10 +23,11 @@ var execCmd = &cobra.Command{
 counterpart of the directory that holds .groverc.json: the worktree's top,
 unless .groverc.json is in a subdirectory of the repository.
 
-The command gets GROVE_PATH and GROVE_BRANCH, plus GROVE_ALIAS and GROVE_PORT
-for managed worktrees. It also gets COMPOSE_PROJECT_NAME when composeProject is
-enabled. The command replaces the grove process, so its exit code and output
-pass through unchanged. It runs without a shell; use sh -c for pipes:
+The command gets GROVE_PATH and GROVE_BRANCH. Managed worktrees also get
+GROVE_ALIAS, GROVE_PORT, and GROVE_PORT_<NAME> for each named port. The
+command also gets COMPOSE_PROJECT_NAME when composeProject is enabled. The
+command replaces the grove process, so its exit code and output pass
+through unchanged. It runs without a shell; use sh -c for pipes:
 
   grove exec auth -- npm test
   grove exec 2 -- sh -c 'npm run dev -- --port "$GROVE_PORT"'`,
@@ -94,13 +95,15 @@ func execTarget(root, query string) (string, []string, error) {
 				// An unreadable config must not block exec; skip the config-driven variables.
 				fmt.Fprintf(os.Stderr, "warning: %v; COMPOSE_PROJECT_NAME is not set\n", err)
 			}
-			grove = groveEnv(cfg, resolved.Alias, resolved.Branch, resolved.Path, entry.Port)
+			grove = groveEnv(cfg, resolved.Alias, resolved.Branch, resolved.Path, entry.Port, entry.Ports)
 		}
 	}
 
 	// Drop inherited worktree variables so a nested call (e.g. from a hook)
 	// cannot leak another worktree's values; duplicate keys resolve to the first.
 	// COMPOSE_PROJECT_NAME is dropped only when grove sets its own value.
+	// Every GROVE_PORT_<NAME> is dropped, because another worktree's config can
+	// name ports that this one does not have.
 	drop := map[string]bool{"GROVE_PATH": true, "GROVE_BRANCH": true, "GROVE_ALIAS": true, "GROVE_PORT": true}
 	for _, kv := range grove {
 		name, _, _ := strings.Cut(kv, "=")
@@ -109,7 +112,7 @@ func execTarget(root, query string) (string, []string, error) {
 	env := make([]string, 0, len(os.Environ())+len(grove))
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		if !drop[name] {
+		if !drop[name] && !strings.HasPrefix(name, "GROVE_PORT_") {
 			env = append(env, kv)
 		}
 	}

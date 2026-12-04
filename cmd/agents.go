@@ -31,7 +31,7 @@ Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 
 - NEVER use ` + "`git worktree add/remove`" + ` directly — it bypasses Grove state tracking
 - Always pass an alias or index to ` + "`grove cd`" + ` / ` + "`grove open`" + `; without one they need an interactive terminal
-- Run dev servers on the worktree's own port: ` + "`$GROVE_PORT`" + ` inside ` + "`grove exec`" + ` and hooks, or ` + "`port`" + ` in ` + "`grove list --json`" + `; it is stable per worktree
+- Run dev servers on the worktree's own port: ` + "`$GROVE_PORT`" + ` inside ` + "`grove exec`" + ` and hooks, or ` + "`port`" + ` in ` + "`grove list --json`" + `; it is stable per worktree. Named ports from ` + "`ports`" + ` in ` + "`.groverc.json`" + ` are ` + "`$GROVE_PORT_<NAME>`" + ` and ` + "`ports`" + ` in the JSON
 - Do not pass ` + "`--force`" + `, ` + "`--include-protected`" + `, or run ` + "`grove clean`" + ` / ` + "`grove prune`" + ` without user confirmation
 - Before asking the user to confirm ` + "`grove clean`" + `, show the preview with the same flags plus ` + "`--dry-run`" + `
 - If ` + "`beforeRemove`" + ` blocks removal, treat it as intentional

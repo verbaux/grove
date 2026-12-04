@@ -3,8 +3,10 @@ package state
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -15,15 +17,18 @@ const defaultLockTimeout = 10 * time.Second
 
 // WorktreeEntry holds info about one grove-managed worktree.
 type WorktreeEntry struct {
-	Branch     string    `json:"branch"`
-	Path       string    `json:"path"`
-	Port       int       `json:"port,omitempty"`
-	Protected  bool      `json:"protected,omitempty"`
-	Detached   bool      `json:"detached,omitempty"`
-	Note       string    `json:"note,omitempty"`
-	PR         int       `json:"pr,omitempty"`
-	ConfigHash string    `json:"configHash,omitempty"`
-	Created    time.Time `json:"created"`
+	Branch string `json:"branch"`
+	Path   string `json:"path"`
+	Port   int    `json:"port,omitempty"`
+	// Ports holds the extra named ports from the config's "ports" key.
+	// Entries saved before that key existed have none.
+	Ports      map[string]int `json:"ports,omitempty"`
+	Protected  bool           `json:"protected,omitempty"`
+	Detached   bool           `json:"detached,omitempty"`
+	Note       string         `json:"note,omitempty"`
+	PR         int            `json:"pr,omitempty"`
+	ConfigHash string         `json:"configHash,omitempty"`
+	Created    time.Time      `json:"created"`
 }
 
 // State is the top-level structure of .grove/state.json.
@@ -228,6 +233,30 @@ func (s *State) SetPR(alias string, pr int) error {
 	entry.PR = pr
 	s.Worktrees[alias] = entry
 	return nil
+}
+
+// SetPorts records the extra named ports of a managed worktree.
+func (s *State) SetPorts(alias string, ports map[string]int) error {
+	entry, exists := s.Worktrees[alias]
+	if !exists {
+		return errors.New("alias \"" + alias + "\" not found")
+	}
+	entry.Ports = maps.Clone(ports)
+	s.Worktrees[alias] = entry
+	return nil
+}
+
+// AssignedPorts returns the primary port, when assigned, followed by the
+// named ports in name order.
+func (e WorktreeEntry) AssignedPorts() []int {
+	var out []int
+	if e.Port != 0 {
+		out = append(out, e.Port)
+	}
+	for _, name := range slices.Sorted(maps.Keys(e.Ports)) {
+		out = append(out, e.Ports[name])
+	}
+	return out
 }
 
 // Get looks up a worktree by alias.

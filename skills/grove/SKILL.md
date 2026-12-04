@@ -30,6 +30,7 @@ Config fields:
 | `beforeRemove` | Hook run before managed worktree removal; failure stops removal |
 | `afterRemove` | Hook run after managed worktree removal and state update |
 | `portRange` | `{min, max}` for per-worktree port assignment (default 3001–3999) |
+| `ports` | Extra named ports per worktree, each mapped to `.env*` variables, such as `{"api": ["API_PORT"]}`; hooks and `exec` get `$GROVE_PORT_<NAME>` |
 | `maxWorktrees` | Maximum managed worktrees (default: no limit). `create` and `review` fail with `limit reached` when the count in Grove state reaches or exceeds it; remove or prune a worktree, or ask the user to raise it. Do not edit this value to get around the limit |
 | `baseBranch` | Branch that `grove prune` checks merges against and `grove status` measures freshness against (default: the remote's default branch). Set it when PRs merge into another branch, such as `develop` |
 
@@ -54,6 +55,8 @@ Creates worktree, copies `.env*`, sets up symlinks, copies `copyDirs`, runs `aft
 Use `--detach` when branch has different dependencies than main (e.g. major `package.json` bump) — produces a standalone worktree that won't share `node_modules` with main.
 
 Hook env vars: `$GROVE_PORT`, `$GROVE_ALIAS`, `$GROVE_BRANCH`, `$GROVE_PATH`, and, when `composeProject` is `true`, `$COMPOSE_PROJECT_NAME` (`<prefix>-<alias>`, so `docker compose` stacks of different worktrees don't collide). `portEnv` in `.groverc.json` lists variables, such as `PORT`, that Grove sets to the assigned port in copied `.env*` files.
+
+`ports` in `.groverc.json` names extra ports, such as `{"api": ["API_PORT"], "db": []}`. Each worktree gets them from `portRange`; hooks and `grove exec` see `$GROVE_PORT_API`, the listed variables are set in copied `.env*` files, and JSON output adds a `ports` object. A worktree created before a name was added has no port for it; `grove status --json` lists it in `missingPorts`. Recreate the worktree to get it.
 
 ### Switch
 

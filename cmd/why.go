@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,6 +44,23 @@ type whyPort struct {
 	// Source is "hash", "probed", "outside-range", or "unassigned".
 	Source  string   `json:"source"`
 	PortEnv []string `json:"portEnv,omitempty"`
+	// Named lists the named ports from the config's "ports" key and from
+	// state, sorted by name. It is omitted when there are none.
+	Named []whyNamedPort `json:"named,omitempty"`
+}
+
+type whyNamedPort struct {
+	Name  string `json:"name"`
+	Value int    `json:"value,omitempty"`
+	// Hash is the port that alias + "/" + name hashes to in the current range.
+	Hash int `json:"hashPort"`
+	// Source is "hash", "probed", "outside-range", or "unassigned". A port
+	// added to the config after the worktree was created is "unassigned".
+	Source string   `json:"source"`
+	Env    []string `json:"env,omitempty"`
+	// RemovedFromConfig marks a port that state still assigns but the
+	// config's "ports" key no longer names. Grove keeps treating it as taken.
+	RemovedFromConfig bool `json:"removedFromConfig,omitempty"`
 }
 
 type whyHooks struct {
@@ -169,8 +188,8 @@ func buildWhy(root string, cfg config.Config, alias string, entry state.Worktree
 		Detached:     entry.Detached,
 		Note:         entry.Note,
 		PR:           entry.PR,
-		Port:         whyPortInfo(cfg, alias, entry.Port),
-		Env:          groveEnv(cfg, alias, entry.Branch, entry.Path, entry.Port),
+		Port:         whyPortInfo(cfg, alias, entry.Port, entry.Ports),
+		Env:          groveEnv(cfg, alias, entry.Branch, entry.Path, entry.Port, entry.Ports),
 		Symlinks:     symlinks,
 		CopyDirs:     copyDirs,
 		Hooks:        hooks,
@@ -179,20 +198,38 @@ func buildWhy(root string, cfg config.Config, alias string, entry state.Worktree
 	}, nil
 }
 
-func whyPortInfo(cfg config.Config, alias string, port int) whyPort {
+func whyPortInfo(cfg config.Config, alias string, port int, named map[string]int) whyPort {
 	min, max := cfg.ResolvedPortRange()
 	info := whyPort{Value: port, Min: min, Max: max, Hash: ports.ForAlias(alias, min, max), PortEnv: cfg.PortEnv}
-	switch {
-	case port == 0:
-		info.Source = "unassigned"
-	case port < min || port > max:
-		info.Source = "outside-range"
-	case port == info.Hash:
-		info.Source = "hash"
-	default:
-		info.Source = "probed"
+	info.Source = whyPortSource(port, info.Hash, min, max)
+	names := slices.Sorted(maps.Keys(named))
+	for _, name := range cfg.PortNames() {
+		if _, ok := named[name]; !ok {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		n := whyNamedPort{Name: name, Value: named[name], Hash: ports.ForAlias(alias+"/"+name, min, max), Env: cfg.Ports[name]}
+		n.Source = whyPortSource(n.Value, n.Hash, min, max)
+		_, configured := cfg.Ports[name]
+		n.RemovedFromConfig = !configured
+		info.Named = append(info.Named, n)
 	}
 	return info
+}
+
+func whyPortSource(port, hash, min, max int) string {
+	switch {
+	case port == 0:
+		return "unassigned"
+	case port < min || port > max:
+		return "outside-range"
+	case port == hash:
+		return "hash"
+	default:
+		return "probed"
+	}
 }
 
 func printWhy(r whyResult, cfg config.Config) {
@@ -206,6 +243,12 @@ func printWhy(r whyResult, cfg config.Config) {
 	fmt.Printf("  Port:    %s\n", describeWhyPort(r.Port, r.Alias))
 	if len(r.Port.PortEnv) > 0 {
 		fmt.Printf("           set in copied .env* files: %s\n", terminalSafe(strings.Join(r.Port.PortEnv, ", ")))
+	}
+	for _, n := range r.Port.Named {
+		fmt.Printf("  Port %s: %s\n", terminalSafe(n.Name), describeWhyNamedPort(n, r.Alias, r.Port))
+		if len(n.Env) > 0 {
+			fmt.Printf("           set in copied .env* files: %s\n", terminalSafe(strings.Join(n.Env, ", ")))
+		}
 	}
 	fmt.Println("  Env for hooks and exec:")
 	for _, kv := range r.Env {
@@ -249,6 +292,28 @@ func describeWhyPort(p whyPort, alias string) string {
 		return fmt.Sprintf("%d, the hash of %q in %d-%d", p.Value, alias, p.Min, p.Max)
 	default:
 		return fmt.Sprintf("%d; the hash of %q gives %d in %d-%d, so that port was probably taken when this one was assigned", p.Value, alias, p.Hash, p.Min, p.Max)
+	}
+}
+
+func describeWhyNamedPort(n whyNamedPort, alias string, primary whyPort) string {
+	text := describeWhyNamedPortSource(n, alias, primary)
+	if n.RemovedFromConfig {
+		text += "; removed from config, still reserved in state until the worktree is removed"
+	}
+	return text
+}
+
+func describeWhyNamedPortSource(n whyNamedPort, alias string, primary whyPort) string {
+	key := alias + "/" + n.Name
+	switch n.Source {
+	case "unassigned":
+		return "none assigned (added to the config after the worktree was created; recreate the worktree to get it)"
+	case "outside-range":
+		return fmt.Sprintf("%d, outside the current portRange %d-%d", n.Value, primary.Min, primary.Max)
+	case "hash":
+		return fmt.Sprintf("%d, the hash of %q in %d-%d", n.Value, key, primary.Min, primary.Max)
+	default:
+		return fmt.Sprintf("%d; the hash of %q gives %d in %d-%d, so that port was probably taken when this one was assigned", n.Value, key, n.Hash, primary.Min, primary.Max)
 	}
 }
 

@@ -32,13 +32,14 @@ existing branch, port, protection, note, creation time, and config hash are kept
 }
 
 type renameResult struct {
-	OldAlias string `json:"oldAlias"`
-	Alias    string `json:"alias"`
-	Branch   string `json:"branch"`
-	OldPath  string `json:"oldPath"`
-	Path     string `json:"path"`
-	Port     int    `json:"port,omitempty"`
-	Moved    bool   `json:"moved"`
+	OldAlias string         `json:"oldAlias"`
+	Alias    string         `json:"alias"`
+	Branch   string         `json:"branch"`
+	OldPath  string         `json:"oldPath"`
+	Path     string         `json:"path"`
+	Port     int            `json:"port,omitempty"`
+	Ports    map[string]int `json:"ports,omitempty"`
+	Moved    bool           `json:"moved"`
 }
 
 func runRename(_ *cobra.Command, args []string) error {
@@ -143,6 +144,7 @@ func runRenameWithUpdate(args []string, updateState func(string, func(*state.Sta
 		OldPath:  oldPath,
 		Path:     newPath,
 		Port:     updatedEntry.Port,
+		Ports:    updatedEntry.Ports,
 		Moved:    moved,
 	}
 	if renameJSON {

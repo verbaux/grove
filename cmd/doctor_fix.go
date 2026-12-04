@@ -108,7 +108,7 @@ func fixOrphanWorktrees(root string, cfg config.Config, snapshot state.State, wo
 			continue
 		}
 
-		port, err := adoptWorktree(root, cfg, candidate.target, candidate.alias)
+		port, named, err := adoptWorktree(root, cfg, candidate.target, candidate.alias)
 		if err != nil {
 			if errors.Is(err, errAdoptTargetChanged) || errors.Is(err, errAdoptTargetUnavailable) {
 				fix.Status = "skipped"
@@ -138,7 +138,7 @@ func fixOrphanWorktrees(root string, cfg config.Config, snapshot state.State, wo
 		}
 
 		fix.Status = "fixed"
-		fix.Message = fmt.Sprintf("adopted as %q with port %d", candidate.alias, port)
+		fix.Message = fmt.Sprintf("adopted as %q with port %s", candidate.alias, portsText(port, named))
 		fixes = append(fixes, fix)
 	}
 	return fixes, diags

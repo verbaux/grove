@@ -89,6 +89,15 @@
       "items": { "type": "string" },
       "description": "Variable names, such as PORT, whose KEY=value lines Grove rewrites to the assigned port in the .env* files it copies during create, review, and sync. Variables a file does not define are not added."
     },
+    "ports": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9_]+$", "not": { "const": "port" } },
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      },
+      "description": "Extra named ports for each worktree, assigned from portRange like the primary port. Hooks and 'grove exec' get each one as GROVE_PORT_<NAME>, such as GROVE_PORT_API for \"api\". Each value lists variables whose KEY=value lines Grove rewrites to that port in the .env* files it copies, as portEnv does for the primary port. Worktrees created before a name was added have no port for it."
+    },
     "composeProject": {
       "type": "boolean",
       "default": false,

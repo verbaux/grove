@@ -387,7 +387,7 @@ grove exec 3 -- git status --short
 grove exec auth -- sh -c 'npm run dev -- --port "$GROVE_PORT"'
 ```
 
-The command runs in the worktree directory (or the subdirectory that matches [a config in a subdirectory](#config-in-a-subdirectory)) with `GROVE_PATH` and `GROVE_BRANCH`, plus `GROVE_ALIAS` and `GROVE_PORT` for managed worktrees, and `COMPOSE_PROJECT_NAME` when `composeProject` is enabled. It runs without a shell (use `sh -c` for pipes and `&&`) and replaces the grove process, so the exit code passes through unchanged. Not supported on Windows.
+The command runs in the worktree directory (or the subdirectory that matches [a config in a subdirectory](#config-in-a-subdirectory)) with `GROVE_PATH` and `GROVE_BRANCH`. Managed worktrees also get `GROVE_ALIAS`, `GROVE_PORT`, and `GROVE_PORT_<NAME>` for each [named port](#multiple-ports). The command also gets `COMPOSE_PROJECT_NAME` when `composeProject` is enabled. It runs without a shell (use `sh -c` for pipes and `&&`) and replaces the grove process, so the exit code passes through unchanged. Not supported on Windows.
 
 ---
 
@@ -454,7 +454,7 @@ grove remove auth --force --delete-branch
 grove remove auth --json
 ```
 
-The JSON object always has `branch` and `path`. `alias` and `port` appear for managed worktrees. `orphan` and `branchDeleted` appear only when they are `true`, so a missing key means `false`. Orphan worktrees have no `alias` or `port` and set `"orphan": true`. If `afterRemove` fails after the removal, the JSON is still printed and the command exits non-zero.
+The JSON object always has `branch` and `path`. `alias` and `port` appear for managed worktrees, and `ports` when the worktree has [named ports](#multiple-ports). `orphan` and `branchDeleted` appear only when they are `true`, so a missing key means `false`. Orphan worktrees have no `alias` or `port` and set `"orphan": true`. If `afterRemove` fails after the removal, the JSON is still printed and the command exits non-zero.
 
 ---
 
@@ -655,7 +655,8 @@ Checks:
 - tracked paths match the path git reports (older versions could store a symlinked spelling, such as `/var` instead of `/private/var` on macOS)
 - tracked worktrees were created with the current `.groverc.json` setup
 - configured symlinks in each worktree point to real targets. Outside detached worktrees, a link to an existing target other than the one in the main worktree is a warning. A target that cannot be checked, for example because of a symlink loop, is also a warning
-- no port collisions in state
+- no port collisions in state, named ports included
+- every worktree has the ports named in `ports` (a warning otherwise)
 - configured `symlink` and `copyDirs` paths still exist in the main repo (warn on stale entries)
 - detected project conventions (husky, package managers, direnv, mise, Python, Cargo, Gradle, …) suggest config additions
 - `gh` CLI is installed (needed for `grove review`)
@@ -855,6 +856,7 @@ Project config, lives in the repo root.
 | `afterRemove`         | `""`               | Shell command(s) to run after removing a managed worktree (string or array) |
 | `portRange`           | `3001–3999`        | Port range assigned to each worktree (see Ports below) |
 | `portEnv`             | `[]`               | Variable names, such as `PORT`, that Grove sets to the assigned port in copied `.env*` files (see Per-worktree ports) |
+| `ports`               | `{}`               | Extra named ports for each worktree, each mapped to the `.env*` variables set to that port (see Multiple ports) |
 | `composeProject`      | `false`            | Set `COMPOSE_PROJECT_NAME` to `<prefix>-<alias>` in hooks and `grove exec` (see Docker Compose isolation) |
 | `editor`              | `""`               | Editor command for `grove open` (overrides `$VISUAL`/`$EDITOR`) |
 | `maxWorktrees`        | `0` (no limit)    | Maximum number of managed worktrees. `grove create` and `grove review` refuse to add one at the limit. Orphans and the main worktree do not count, and `grove adopt` is not limited |
@@ -1044,7 +1046,7 @@ Available as `$GROVE_PORT` in `afterCreate`:
 }
 ```
 
-Also exposed: `$GROVE_ALIAS`, `$GROVE_BRANCH`, `$GROVE_PATH`, and, with `composeProject` enabled, `$COMPOSE_PROJECT_NAME`.
+Also exposed: `$GROVE_ALIAS`, `$GROVE_BRANCH`, `$GROVE_PATH`, `$GROVE_PORT_<NAME>` for each [named port](#multiple-ports), and, with `composeProject` enabled, `$COMPOSE_PROJECT_NAME`.
 
 ### Port in `.env` files
 
@@ -1057,6 +1059,26 @@ To make a copied `.env` file use the assigned port, list the variable names in `
 ```
 
 `grove create`, `grove review`, and `grove sync` then rewrite the `PORT=...` line, with or without a leading `export`, keeping a trailing `# comment`, in the `.env*` files they copy into the worktree. Grove changes only lines that already exist and never edits the main worktree's files. `grove sync` rewrites only files it copies, so an existing `.env` in the worktree stays as it is.
+
+### Multiple ports
+
+To give each worktree more ports, such as one for an API and one for a database, name them in `ports`. Each name maps to the `.env` variables that Grove sets to that port, as `portEnv` does for the primary port:
+
+```json
+{
+  "portEnv": ["PORT"],
+  "ports": { "api": ["API_PORT"], "db": [] }
+}
+```
+
+- Names use lowercase letters, digits, and underscores. `port` is reserved.
+- Grove assigns each named port from `portRange` the same way as the primary port, starting from the hash of `<alias>/<name>`. Ports in Grove state, named ports included, and listening ports are taken. The primary port is assigned first, then the named ports in name order.
+- Hooks and `grove exec` get each port as `GROVE_PORT_<NAME>`, such as `$GROVE_PORT_API`. `grove exec` drops every inherited `GROVE_PORT_<NAME>` variable first.
+- A variable can appear only once across `portEnv` and `ports`.
+- The ports are saved in `.grove/state.json` under `ports` and are kept by `grove rename`. `grove adopt` and `grove doctor --fix` assign them too.
+- A worktree created before you added a name has no port for it. Grove doesn't assign one later: `grove status` lists it under `missingPorts`, `grove why` shows it as unassigned, and `grove doctor` warns. Recreate the worktree to get the port.
+- Adding `ports` changes the setup hash, so existing worktrees show config drift. Without `ports`, the hash stays as it was.
+- JSON output of `create`, `review`, `adopt`, `rename`, `remove`, `list`, and `status` adds a `ports` object, such as `{"api": 3488}`, when the worktree has named ports. `grove ps --json` adds a `ports` array with each port's `name`, `port`, `status`, and `listeners`, and the table shows them as `3488/api`. `grove why --json` adds `port.named`.
 
 ### Docker Compose isolation
 

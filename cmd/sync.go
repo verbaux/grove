@@ -280,11 +280,12 @@ func (r *syncRun) copyDirs(names []string) error {
 	return nil
 }
 
-// setCopiedEnvPort applies portEnv to the .env files that this sync copied.
+// setCopiedEnvPort applies portEnv and the variables of the named ports in
+// state to the .env files that this sync copied.
 // If that fails, it removes the copies: a later sync skips files that already
 // exist, so they would otherwise keep the port of the main worktree.
-func setCopiedEnvPort(cfg config.Config, dir string, port int, copied []string) error {
-	err := setEnvVars(dir, copied, portEnvValues(cfg, port))
+func setCopiedEnvPort(cfg config.Config, dir string, port int, named map[string]int, copied []string) error {
+	err := setEnvVars(dir, copied, portEnvValues(cfg, port, named))
 	if err == nil {
 		return nil
 	}
@@ -303,7 +304,7 @@ func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias s
 		return result, err
 	}
 	dir := result.dir
-	if err := setCopiedEnvPort(cfg, dir, entry.Port, result.CopiedEnv); err != nil {
+	if err := setCopiedEnvPort(cfg, dir, entry.Port, entry.Ports, result.CopiedEnv); err != nil {
 		return result, err
 	}
 
@@ -312,7 +313,7 @@ func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias s
 		if quiet {
 			hookStdout = os.Stderr
 		}
-		env := groveEnv(cfg, alias, entry.Branch, entry.Path, entry.Port)
+		env := groveEnv(cfg, alias, entry.Branch, entry.Path, entry.Port, entry.Ports)
 		for i, command := range cfg.AfterCreate {
 			if err := runShellIO(command.Run, filepath.Join(dir, command.Dir), env, hookStdout, os.Stderr); err != nil {
 				return result, fmt.Errorf("afterCreate command %d failed: %w", i+1, err)

@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,6 +39,17 @@ type psRow struct {
 	Branch    string               `json:"branch"`
 	Path      string               `json:"path"`
 	Port      int                  `json:"port,omitempty"`
+	Status    string               `json:"status"`
+	Listeners []processes.Listener `json:"listeners"`
+	// Ports lists the named ports of the worktree, sorted by name.
+	Ports []psNamedPort `json:"ports,omitempty"`
+	// portName is set on the table rows that renderPSTable adds for named ports.
+	portName string
+}
+
+type psNamedPort struct {
+	Name      string               `json:"name"`
+	Port      int                  `json:"port"`
 	Status    string               `json:"status"`
 	Listeners []processes.Listener `json:"listeners"`
 }
@@ -95,26 +108,58 @@ func buildPS(s state.State, snapshot processes.Snapshot) psResult {
 	result := psResult{Source: snapshot.Source, Worktrees: make([]psRow, 0, len(aliases))}
 	for _, alias := range aliases {
 		entry := s.Worktrees[alias]
-		listeners := snapshot.Listeners[entry.Port]
-		if listeners == nil {
-			listeners = []processes.Listener{}
-		}
-		status := "stopped"
-		if entry.Port == 0 {
-			status = "unassigned"
-		} else if len(listeners) > 0 {
-			status = "running"
-		}
-		result.Worktrees = append(result.Worktrees, psRow{
+		status, listeners := psPortStatus(snapshot, entry.Port)
+		row := psRow{
 			Alias:     alias,
 			Branch:    entry.Branch,
 			Path:      entry.Path,
 			Port:      entry.Port,
 			Status:    status,
 			Listeners: listeners,
-		})
+		}
+		for _, name := range slices.Sorted(maps.Keys(entry.Ports)) {
+			port := entry.Ports[name]
+			status, listeners := psPortStatus(snapshot, port)
+			row.Ports = append(row.Ports, psNamedPort{Name: name, Port: port, Status: status, Listeners: listeners})
+		}
+		result.Worktrees = append(result.Worktrees, row)
 	}
 	return result
+}
+
+func psPortStatus(snapshot processes.Snapshot, port int) (string, []processes.Listener) {
+	listeners := snapshot.Listeners[port]
+	if listeners == nil {
+		listeners = []processes.Listener{}
+	}
+	switch {
+	case port == 0:
+		return "unassigned", listeners
+	case len(listeners) > 0:
+		return "running", listeners
+	default:
+		return "stopped", listeners
+	}
+}
+
+// psTableRows returns rows followed, after each, by one row per named port.
+func psTableRows(rows []psRow) []psRow {
+	var out []psRow
+	for _, row := range rows {
+		out = append(out, row)
+		for _, named := range row.Ports {
+			out = append(out, psRow{
+				Alias:     row.Alias,
+				Branch:    row.Branch,
+				Path:      row.Path,
+				Port:      named.Port,
+				Status:    named.Status,
+				Listeners: named.Listeners,
+				portName:  named.Name,
+			})
+		}
+	}
+	return out
 }
 
 func renderPSTable(rows []psRow) string {
@@ -126,6 +171,7 @@ func renderPSTable(rows []psRow) string {
 	for i, column := range columns {
 		widths[i] = lipgloss.Width(column)
 	}
+	rows = psTableRows(rows)
 	values := make([][]string, len(rows))
 	for i, row := range rows {
 		values[i] = psValues(row)
@@ -163,6 +209,9 @@ func psValues(row psRow) []string {
 	port := "-"
 	if row.Port != 0 {
 		port = strconv.Itoa(row.Port)
+	}
+	if row.portName != "" {
+		port += "/" + terminalSafe(row.portName)
 	}
 	var pids, commands []string
 	for _, listener := range row.Listeners {

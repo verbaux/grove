@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -34,16 +35,18 @@ func init() {
 }
 
 type createResult struct {
-	Alias           string   `json:"alias"`
-	Branch          string   `json:"branch"`
-	Path            string   `json:"path"`
-	Port            int      `json:"port"`
-	Detached        bool     `json:"detached"`
-	CopiedEnv       []string `json:"copiedEnv"`
-	Symlinked       []string `json:"symlinked"`
-	SkippedSymlinks []string `json:"skippedSymlinks"`
-	CopiedDirs      []string `json:"copiedDirs"`
-	SkippedCopyDirs []string `json:"skippedCopyDirs"`
+	Alias  string `json:"alias"`
+	Branch string `json:"branch"`
+	Path   string `json:"path"`
+	Port   int    `json:"port"`
+	// Ports holds the extra named ports; omitted when the config has none.
+	Ports           map[string]int `json:"ports,omitempty"`
+	Detached        bool           `json:"detached"`
+	CopiedEnv       []string       `json:"copiedEnv"`
+	Symlinked       []string       `json:"symlinked"`
+	SkippedSymlinks []string       `json:"skippedSymlinks"`
+	CopiedDirs      []string       `json:"copiedDirs"`
+	SkippedCopyDirs []string       `json:"skippedCopyDirs"`
 }
 
 var createCmd = &cobra.Command{
@@ -52,8 +55,9 @@ var createCmd = &cobra.Command{
 	Long: `Create a new git worktree for a branch and set it up automatically.
 
 Grove will:
-  - Assign a port that is not in Grove state or detected as listening
-    (if the listener scan fails, warn and use Grove state only)
+  - Assign a port, and one for each name in "ports", that is not in Grove
+    state or detected as listening (if the listener scan fails, warn and use
+    Grove state only)
   - Create the worktree with git worktree add
   - Copy all .env* files found in the project
   - Create symlinks for configured directories (e.g. node_modules)
@@ -147,12 +151,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	result.Path = worktreePath
 
 	portMin, portMax := cfg.ResolvedPortRange()
-	used := make(map[int]bool)
-	for _, e := range s.Worktrees {
-		if e.Port != 0 {
-			used[e.Port] = true
-		}
-	}
+	used := statePorts(*s)
 	snapshot, err := processes.FindListeners()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "  warning: %v; choosing a port from Grove state only\n", err)
@@ -160,11 +159,12 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	for p := range snapshot.Listeners {
 		used[p] = true
 	}
-	port, err := ports.Allocate(alias, portMin, portMax, used)
+	port, named, err := ports.AllocateSet(alias, cfg.PortNames(), portMin, portMax, used)
 	if err != nil {
 		return result, fmt.Errorf("port allocation: %w", err)
 	}
 	result.Port = port
+	result.Ports = named
 
 	symlinks, err := config.ExpandSymlink(root, cfg)
 	if err != nil {
@@ -197,7 +197,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		printExpansionWarnings("copyDir", copyDirWarnings)
 	}
 
-	hookEnv := groveEnv(cfg, alias, branch, worktreePath, port)
+	hookEnv := groveEnv(cfg, alias, branch, worktreePath, port, named)
 	hookStdout := io.Writer(os.Stdout)
 	if quiet {
 		hookStdout = os.Stderr
@@ -248,7 +248,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	if len(copied) > 0 && !quiet {
 		fmt.Printf("  ✓ copied %d .env file(s)\n", len(copied))
 	}
-	if err := setEnvVars(setupDir, copied, portEnvValues(cfg, port)); err != nil {
+	if err := setEnvVars(setupDir, copied, portEnvValues(cfg, port, named)); err != nil {
 		setupErr = fmt.Errorf("set port in .env files: %w", err)
 		return result, setupErr
 	}
@@ -350,13 +350,21 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		if err := checkWorktreeLimit(cfg, len(latest.Worktrees)); err != nil {
 			return err
 		}
+		mine := state.WorktreeEntry{Port: port, Ports: named}.AssignedPorts()
 		for otherAlias, entry := range latest.Worktrees {
-			if entry.Port == port {
-				return fmt.Errorf("port %d was assigned to worktree %q by another Grove process — retry create", port, otherAlias)
+			for _, taken := range entry.AssignedPorts() {
+				if slices.Contains(mine, taken) {
+					return fmt.Errorf("port %d was assigned to worktree %q by another Grove process — retry create", taken, otherAlias)
+				}
 			}
 		}
 		if err := latest.AddWithConfigHash(alias, branch, worktreePath, port, configHash, detach); err != nil {
 			return err
+		}
+		if len(named) > 0 {
+			if err := latest.SetPorts(alias, named); err != nil {
+				return err
+			}
 		}
 		if pr > 0 {
 			return latest.SetPR(alias, pr)
@@ -369,7 +377,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 
 	if !quiet {
 		fmt.Println()
-		fmt.Printf("Worktree %q ready (port %d).\n", alias, port)
+		fmt.Printf("Worktree %q ready (port %s).\n", alias, portsText(port, named))
 		fmt.Printf("  cd $(grove cd %s)\n", alias)
 	}
 

@@ -8,6 +8,7 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Recently shipped
 
+- **Multiple ports per worktree.** `ports` in `.groverc.json` names extra ports, such as `api` and `db`, that each worktree gets from `portRange`, skipping ports in state and listening ports like the primary port. Hooks and `grove exec` get `GROVE_PORT_<NAME>`, each name can set `.env*` variables, and `list`, `status`, `ps`, `why`, and `doctor` show the ports and check them for collisions. Skipping listening ports at create time had already shipped.
 - **Non-interactive audit.** Without a terminal, `template apply`, `skill install`, `skill uninstall`, and `analyze --apply` fail with a hint naming `--force` or `--yes` instead of doing nothing. `grove init` gets `--yes` (defaults plus every detected suggestion) and `--force` (overwrite `.groverc.json`) and stops at the first question when it has no answers. `template list`, `template show`, and `skill path` accept `--json`.
 - **Monorepo awareness.** A `.groverc.json` in a subdirectory such as `apps/web` now maps to the same subdirectory of each worktree: `.env*` copies, `portEnv`, `symlink`, `copyDirs`, hooks, `grove exec`, and the checks in `status` and `doctor` use it. Any hook command can be an object with `run` and `dir`, so a command runs in one package, such as `packages/api`. JS workspaces already got a per-worktree install instead of `node_modules` symlinks.
 - **Upstream state in status.** `grove status` shows whether each branch has no upstream, is in sync, is ahead or behind it, or lost it because the remote branch was deleted (`gone`), and counts `gone` branches in `upstreamGone`. Behind-base and no-unique-commits hints were already in the freshness column. The data comes from the last fetch; status never contacts the remote.
@@ -66,10 +67,9 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Later
 
-- **Smarter ports.** Feed live-process data back into port *assignment* — skip ports that are already bound at create-time — and add support for multiple ports per worktree. (Implement before TUI dashboard — the dashboard reads this enriched port data model.)
 - **`grove review` beyond `gh`.** Support GitLab and Bitbucket pull/merge requests.
 - **`.env` include/exclude.** Add include/exclude patterns for the `.env` walk.
-- **TUI dashboard.** Interactive worktree list showing status, port, and inline actions. (Depends on smarter-ports data model for live port status.)
+- **TUI dashboard.** Interactive worktree list showing status, port, and inline actions. (Reads the named ports in state and `grove ps --json` for live port status.)
 
 ## Maybe / research
 

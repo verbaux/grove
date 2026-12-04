@@ -29,7 +29,7 @@ func TestAdoptWorktreeRegistersPathAndAllocatesPort(t *testing.T) {
 	t.Cleanup(func() { _ = git.RemoveWorktree(path, true) })
 	target := orphanWorktree{Path: path, Branch: "feature/adopted"}
 
-	port, err := adoptWorktree(root, cfg, target, "adopted")
+	port, _, err := adoptWorktree(root, cfg, target, "adopted")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestAdoptWorktreeRegistersPathAndAllocatesPort(t *testing.T) {
 		t.Fatalf("adopted entry = %+v", entry)
 	}
 
-	_, err = adoptWorktree(root, cfg, target, "duplicate")
+	_, _, err = adoptWorktree(root, cfg, target, "duplicate")
 	if err == nil || !strings.Contains(err.Error(), "already managed") {
 		t.Fatalf("duplicate path error = %v", err)
 	}
@@ -59,7 +59,7 @@ func TestAdoptWorktreeRejectsTargetMissingFromGit(t *testing.T) {
 	}
 	target := orphanWorktree{Path: t.TempDir(), Branch: "feature/vanished"}
 
-	_, err = adoptWorktree(root, cfg, target, "vanished")
+	_, _, err = adoptWorktree(root, cfg, target, "vanished")
 	if err == nil || !strings.Contains(err.Error(), "no longer present") {
 		t.Fatalf("adoptWorktree error = %v, want missing git worktree error", err)
 	}
@@ -91,7 +91,7 @@ func TestAdoptWorktreeRejectsMissingPathStillKnownToGit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = adoptWorktree(root, cfg, orphanWorktree{Path: path, Branch: "feature/vanished-path"}, "vanished-path")
+	_, _, err = adoptWorktree(root, cfg, orphanWorktree{Path: path, Branch: "feature/vanished-path"}, "vanished-path")
 	if !errors.Is(err, errAdoptTargetUnavailable) {
 		t.Fatalf("adoptWorktree error = %v, want errAdoptTargetUnavailable", err)
 	}

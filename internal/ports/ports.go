@@ -3,7 +3,9 @@ package ports
 
 import (
 	"errors"
+	"fmt"
 	"hash/fnv"
+	"maps"
 )
 
 // ForAlias returns a deterministic port for alias in [min, max].
@@ -30,4 +32,33 @@ func Allocate(alias string, min, max int, used map[int]bool) (int, error) {
 		}
 	}
 	return 0, errors.New("no free ports in range")
+}
+
+// AllocateSet returns a primary port for alias and one port for each name in
+// names, all within [min, max] and distinct from each other and from used.
+// A named port starts probing from the hash of alias + "/" + name. Names are
+// allocated in the order given. used is not modified.
+func AllocateSet(alias string, names []string, min, max int, used map[int]bool) (int, map[string]int, error) {
+	taken := maps.Clone(used)
+	if taken == nil {
+		taken = map[int]bool{}
+	}
+	primary, err := Allocate(alias, min, max, taken)
+	if err != nil {
+		return 0, nil, err
+	}
+	taken[primary] = true
+	if len(names) == 0 {
+		return primary, nil, nil
+	}
+	named := make(map[string]int, len(names))
+	for _, name := range names {
+		p, err := Allocate(alias+"/"+name, min, max, taken)
+		if err != nil {
+			return 0, nil, fmt.Errorf("port %q: %w", name, err)
+		}
+		taken[p] = true
+		named[name] = p
+	}
+	return primary, named, nil
 }

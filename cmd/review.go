@@ -291,7 +291,7 @@ func runReviewCheckout(number string) error {
 	// after the result instead of rolling it back.
 	hookDir, hookErr := projectDir(root, result.Path)
 	if hookErr == nil {
-		hookErr = runEventHooks(cfg, config.HookAfter, config.EventReview, hookDir, groveEnv(cfg, alias, branch, result.Path, result.Port), pr.Number, out, false)
+		hookErr = runEventHooks(cfg, config.HookAfter, config.EventReview, hookDir, groveEnv(cfg, alias, branch, result.Path, result.Port, result.Ports), pr.Number, out, false)
 	}
 	if hookErr != nil {
 		hookErr = fmt.Errorf("worktree %q was created and kept: %w", alias, hookErr)

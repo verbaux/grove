@@ -1,6 +1,9 @@
 package ports
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestForAliasDeterministic(t *testing.T) {
 	a := ForAlias("auth", 3001, 3999)
@@ -84,5 +87,55 @@ func TestAllocateInvalidRange(t *testing.T) {
 	}
 	if _, err := Allocate("auth", 0, 0, map[int]bool{}); err == nil {
 		t.Fatal("expected error on zero range")
+	}
+}
+
+func TestAllocateSetDistinctAndStable(t *testing.T) {
+	used := map[int]bool{ForAlias("auth", 3001, 3999): true}
+	primary, named, err := AllocateSet("auth", []string{"api", "db"}, 3001, 3999, used)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[int]bool{primary: true}
+	for _, name := range []string{"api", "db"} {
+		p, ok := named[name]
+		if !ok || p < 3001 || p > 3999 || seen[p] || used[p] {
+			t.Fatalf("port %q = %d (ok=%v), want a free, distinct port in range", name, p, ok)
+		}
+		seen[p] = true
+	}
+	if used[primary] {
+		t.Fatalf("primary port %d is in used", primary)
+	}
+	if len(used) != 1 {
+		t.Fatalf("AllocateSet modified used: %v", used)
+	}
+	again, againNamed, _ := AllocateSet("auth", []string{"api", "db"}, 3001, 3999, used)
+	if again != primary || againNamed["api"] != named["api"] || againNamed["db"] != named["db"] {
+		t.Fatal("AllocateSet is not deterministic")
+	}
+}
+
+func TestAllocateSetNamedPortsDoNotCollide(t *testing.T) {
+	primary, named, err := AllocateSet("x", []string{"a", "b"}, 4000, 4002, map[int]bool{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[int]bool{primary: true, named["a"]: true, named["b"]: true}
+	if len(got) != 3 {
+		t.Fatalf("ports collide: primary %d, named %v", primary, named)
+	}
+	if _, _, err := AllocateSet("x", []string{"a", "b", "c"}, 4000, 4002, map[int]bool{}); err == nil || !strings.Contains(err.Error(), `"c"`) {
+		t.Fatalf("expected exhaustion error naming the port, got %v", err)
+	}
+}
+
+func TestAllocateSetWithoutNames(t *testing.T) {
+	primary, named, err := AllocateSet("auth", nil, 3001, 3999, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if primary != ForAlias("auth", 3001, 3999) || named != nil {
+		t.Fatalf("AllocateSet = %d, %v; want hash port and no named ports", primary, named)
 	}
 }

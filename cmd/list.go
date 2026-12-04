@@ -48,19 +48,20 @@ func runList(cmd *cobra.Command, args []string) error {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if jsonOut {
 		type jsonRow struct {
-			Index     int    `json:"index"`
-			Name      string `json:"name"`
-			Branch    string `json:"branch"`
-			Path      string `json:"path"`
-			Port      int    `json:"port,omitempty"`
-			Protected bool   `json:"protected,omitempty"`
-			Detached  bool   `json:"detached,omitempty"`
-			Note      string `json:"note,omitempty"`
-			Status    string `json:"status"`
+			Index     int            `json:"index"`
+			Name      string         `json:"name"`
+			Branch    string         `json:"branch"`
+			Path      string         `json:"path"`
+			Port      int            `json:"port,omitempty"`
+			Ports     map[string]int `json:"ports,omitempty"`
+			Protected bool           `json:"protected,omitempty"`
+			Detached  bool           `json:"detached,omitempty"`
+			Note      string         `json:"note,omitempty"`
+			Status    string         `json:"status"`
 		}
 		out := make([]jsonRow, len(rows))
 		for i, r := range rows {
-			out[i] = jsonRow{Index: r.Index, Name: r.Name, Branch: r.Branch, Path: r.Path, Port: r.Port, Protected: r.Protected, Detached: r.Detached, Note: r.Note, Status: r.Status}
+			out[i] = jsonRow{Index: r.Index, Name: r.Name, Branch: r.Branch, Path: r.Path, Port: r.Port, Ports: r.Ports, Protected: r.Protected, Detached: r.Detached, Note: r.Note, Status: r.Status}
 		}
 		data, err := json.MarshalIndent(out, "", "  ")
 		if err != nil {

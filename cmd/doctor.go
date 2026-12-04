@@ -186,6 +186,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 	diags = append(diags, diagConfigDrift(cfg, s)...)
 	diags = append(diags, diagSymlinks(root, prefix, symlinkPaths, s)...)
 	diags = append(diags, diagPortCollisions(s)...)
+	diags = append(diags, diagMissingPorts(cfg, s)...)
 	diags = append(diags, diagParallelEdits(root, cfg, s)...)
 	diags = append(diags, pathDiags...)
 	diags = append(diags, diagWorkspaceNodeModules(root, cfg)...)
@@ -549,11 +550,9 @@ func diagPortCollisions(s state.State) []diagnostic {
 	var out []diagnostic
 	portToAliases := make(map[int][]string)
 	for _, alias := range slices.Sorted(maps.Keys(s.Worktrees)) {
-		entry := s.Worktrees[alias]
-		if entry.Port == 0 {
-			continue
+		for _, port := range s.Worktrees[alias].AssignedPorts() {
+			portToAliases[port] = append(portToAliases[port], alias)
 		}
-		portToAliases[entry.Port] = append(portToAliases[entry.Port], alias)
 	}
 	collisions := 0
 	for _, port := range slices.Sorted(maps.Keys(portToAliases)) {
@@ -565,6 +564,18 @@ func diagPortCollisions(s state.State) []diagnostic {
 	}
 	if collisions == 0 && len(portToAliases) > 0 {
 		out = append(out, diagnostic{levelOK, "no port collisions"})
+	}
+	return out
+}
+
+// diagMissingPorts warns about worktrees that lack a port named in the
+// config's "ports" key, because the key changed after they were created.
+func diagMissingPorts(cfg config.Config, s state.State) []diagnostic {
+	var out []diagnostic
+	for _, alias := range slices.Sorted(maps.Keys(s.Worktrees)) {
+		if missing := missingPorts(cfg, s.Worktrees[alias]); len(missing) > 0 {
+			out = append(out, diagnostic{levelWarn, fmt.Sprintf("worktree %q has no port for %s; recreate it to get them", alias, strings.Join(missing, ", "))})
+		}
 	}
 	return out
 }

@@ -28,7 +28,7 @@ func TestWhyPortInfoSource(t *testing.T) {
 		{0, "unassigned"},
 	}
 	for _, c := range cases {
-		got := whyPortInfo(cfg, "auth", c.port)
+		got := whyPortInfo(cfg, "auth", c.port, nil)
 		if got.Source != c.want || got.Hash != hash {
 			t.Errorf("port %d: source=%q hash=%d, want source=%q hash=%d", c.port, got.Source, got.Hash, c.want, hash)
 		}

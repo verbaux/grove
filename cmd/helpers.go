@@ -3,8 +3,10 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,24 +68,62 @@ func requireProjectDir(worktreePath, dir string) error {
 // setEnvVars is files.SetEnvVars; tests replace it to force a failure.
 var setEnvVars = files.SetEnvVars
 
-// portEnvValues maps each variable named in cfg.PortEnv to the port.
-func portEnvValues(cfg config.Config, port int) map[string]string {
+// portEnvValues maps each variable named in cfg.PortEnv to the port and each
+// variable listed under a name in cfg.Ports to that named port. A named port
+// missing from named, such as one added to the config after the worktree was
+// created, sets nothing.
+func portEnvValues(cfg config.Config, port int, named map[string]int) map[string]string {
 	vars := make(map[string]string, len(cfg.PortEnv))
 	for _, name := range cfg.PortEnv {
 		vars[name] = strconv.Itoa(port)
 	}
+	for portName, envNames := range cfg.Ports {
+		p, ok := named[portName]
+		if !ok {
+			continue
+		}
+		for _, name := range envNames {
+			vars[name] = strconv.Itoa(p)
+		}
+	}
 	return vars
 }
 
+// statePorts returns every port that state assigns to a worktree, named
+// ports included.
+func statePorts(s state.State) map[int]bool {
+	used := make(map[int]bool)
+	for _, entry := range s.Worktrees {
+		for _, p := range entry.AssignedPorts() {
+			used[p] = true
+		}
+	}
+	return used
+}
+
+// portsText formats the primary port followed by the named ports, such as
+// "3487, api 3488".
+func portsText(port int, named map[string]int) string {
+	parts := []string{strconv.Itoa(port)}
+	for _, name := range slices.Sorted(maps.Keys(named)) {
+		parts = append(parts, fmt.Sprintf("%s %d", name, named[name]))
+	}
+	return strings.Join(parts, ", ")
+}
+
 // groveEnv returns the variables that hooks and grove exec receive for a
-// managed worktree. COMPOSE_PROJECT_NAME is opt-in because a variable in the
-// environment takes precedence over one in the project's .env file.
-func groveEnv(cfg config.Config, alias, branch, path string, port int) []string {
+// managed worktree: GROVE_PORT for the primary port and GROVE_PORT_<NAME> for
+// each named port in named. COMPOSE_PROJECT_NAME is opt-in because a variable
+// in the environment takes precedence over one in the project's .env file.
+func groveEnv(cfg config.Config, alias, branch, path string, port int, named map[string]int) []string {
 	env := []string{
 		"GROVE_ALIAS=" + alias,
 		"GROVE_BRANCH=" + branch,
 		"GROVE_PATH=" + path,
 		fmt.Sprintf("GROVE_PORT=%d", port),
+	}
+	for _, name := range slices.Sorted(maps.Keys(named)) {
+		env = append(env, fmt.Sprintf("%s=%d", config.PortEnvName(name), named[name]))
 	}
 	if cfg.ComposeProject {
 		env = append(env, "COMPOSE_PROJECT_NAME="+composeProjectName(cfg.Prefix, alias))
@@ -222,6 +262,7 @@ type worktreeRow struct {
 	Branch    string
 	Path      string
 	Port      int
+	Ports     map[string]int
 	Protected bool
 	Detached  bool
 	Note      string
@@ -245,12 +286,14 @@ func buildWorktreeRows(root string) ([]worktreeRow, error) {
 
 	pathToAlias := make(map[string]string)
 	pathToPort := make(map[string]int)
+	pathToPorts := make(map[string]map[string]int)
 	pathToProtected := make(map[string]bool)
 	pathToDetached := make(map[string]bool)
 	pathToNote := make(map[string]string)
 	for alias, entry := range s.Worktrees {
 		pathToAlias[entry.Path] = alias
 		pathToPort[entry.Path] = entry.Port
+		pathToPorts[entry.Path] = entry.Ports
 		pathToProtected[entry.Path] = entry.Protected
 		pathToDetached[entry.Path] = entry.Detached
 		pathToNote[entry.Path] = entry.Note
@@ -297,6 +340,7 @@ func buildWorktreeRows(root string) ([]worktreeRow, error) {
 			Branch:    wt.Branch,
 			Path:      wt.Path,
 			Port:      pathToPort[wt.Path],
+			Ports:     pathToPorts[wt.Path],
 			Protected: pathToProtected[wt.Path],
 			Detached:  pathToDetached[wt.Path],
 			Note:      pathToNote[wt.Path],

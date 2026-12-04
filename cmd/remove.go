@@ -24,12 +24,14 @@ var (
 
 // removeResult is the --json output.
 type removeResult struct {
-	Alias         string `json:"alias,omitempty"`
-	Branch        string `json:"branch"`
-	Path          string `json:"path"`
-	Port          int    `json:"port,omitempty"`
-	Orphan        bool   `json:"orphan,omitempty"`
-	BranchDeleted bool   `json:"branchDeleted,omitempty"`
+	Alias  string `json:"alias,omitempty"`
+	Branch string `json:"branch"`
+	Path   string `json:"path"`
+	Port   int    `json:"port,omitempty"`
+	// Ports holds the extra named ports of a managed worktree.
+	Ports         map[string]int `json:"ports,omitempty"`
+	Orphan        bool           `json:"orphan,omitempty"`
+	BranchDeleted bool           `json:"branchDeleted,omitempty"`
 }
 
 // removeOut keeps progress messages and hook output off stdout when --json
@@ -76,6 +78,7 @@ func runRemove(cmd *cobra.Command, args []string) error {
 	result := removeResult{Alias: ctx.target.Alias, Branch: ctx.target.Branch, Path: ctx.target.Path, Orphan: !ctx.target.InState}
 	if entry, ok := ctx.state.Get(ctx.target.Alias); ok && ctx.target.InState {
 		result.Port = entry.Port
+		result.Ports = entry.Ports
 	}
 	removed, err := removeResolvedWorktree(&ctx)
 	if removed && removeDeleteBranch {
@@ -176,6 +179,7 @@ func removeManagedTarget(ctx *removeContext) (bool, error) {
 		Branch:           entry.Branch,
 		Path:             entry.Path,
 		Port:             entry.Port,
+		Ports:            entry.Ports,
 		IncludeProtected: removeIncludeProtected,
 	}, force)
 }
@@ -258,6 +262,7 @@ type managedRemoveTarget struct {
 	Branch           string
 	Path             string
 	Port             int
+	Ports            map[string]int
 	IncludeProtected bool
 }
 
@@ -271,7 +276,7 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 		}
 	}
 
-	env := groveEnv(cfg, wt.Alias, wt.Branch, wt.Path, wt.Port)
+	env := groveEnv(cfg, wt.Alias, wt.Branch, wt.Path, wt.Port, wt.Ports)
 	if !pathMissing {
 		dir, err := projectDir(root, wt.Path)
 		if err != nil {

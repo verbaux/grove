@@ -184,9 +184,13 @@ type Config struct {
 	AfterRemove         HookCommands `json:"afterRemove,omitempty"`
 	PortRange           *PortRange   `json:"portRange,omitempty"`
 	PortEnv             []string     `json:"portEnv,omitempty"`
-	ComposeProject      bool         `json:"composeProject,omitempty"`
-	Editor              string       `json:"editor,omitempty"`
-	BaseBranch          string       `json:"baseBranch,omitempty"`
+	// Ports names extra ports that each worktree gets from portRange. Each
+	// value lists the variables that Grove sets to that port in copied
+	// .env* files, as portEnv does for the primary port.
+	Ports          map[string][]string `json:"ports,omitempty"`
+	ComposeProject bool                `json:"composeProject,omitempty"`
+	Editor         string              `json:"editor,omitempty"`
+	BaseBranch     string              `json:"baseBranch,omitempty"`
 	// MaxWorktrees caps the managed worktrees that create and review make.
 	// Zero means no limit.
 	MaxWorktrees int `json:"maxWorktrees,omitempty"`
@@ -322,7 +326,9 @@ type setupFingerprint struct {
 	PortEnv              []string      `json:"portEnv,omitempty"`
 	ComposeProject       bool          `json:"composeProject,omitempty"`
 	PortMax              int           `json:"portMax"`
-	Hooks                *Hooks        `json:"hooks,omitempty"`
+	// Ports is omitted when empty so configs without extra ports keep their hash.
+	Ports map[string][]string `json:"ports,omitempty"`
+	Hooks *Hooks              `json:"hooks,omitempty"`
 }
 
 // DefaultPortMin, DefaultPortMax — fallback range when cfg.PortRange is nil.
@@ -371,6 +377,7 @@ func SetupHash(c Config) (string, error) {
 		ComposeProject:       c.ComposeProject,
 		PortMin:              minPort,
 		PortMax:              maxPort,
+		Ports:                normalizedPorts(c.Ports),
 		Hooks:                normalizedHooks(c.Hooks),
 	}
 	data, err := json.Marshal(fp)
@@ -385,6 +392,19 @@ func SetupHash(c Config) (string, error) {
 // hash input matches the one from before HookCommand existed.
 func copyHookCommands(in HookCommands) []HookCommand {
 	return append([]HookCommand{}, in...)
+}
+
+// normalizedPorts returns nil for no ports and replaces null variable lists
+// with empty ones, so equivalent configs hash the same.
+func normalizedPorts(in map[string][]string) map[string][]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string][]string, len(in))
+	for name, vars := range in {
+		out[name] = copyStringSlice(vars)
+	}
+	return out
 }
 
 func copyStringSlice(in []string) []string {
@@ -427,6 +447,9 @@ func Load(dir string) (Config, error) {
 		return Config{}, fmt.Errorf(".groverc.json: maxWorktrees must be 0 or greater, got %d", cfg.MaxWorktrees)
 	}
 	if err := cfg.validateHookDirs(); err != nil {
+		return Config{}, err
+	}
+	if err := cfg.validatePorts(); err != nil {
 		return Config{}, err
 	}
 

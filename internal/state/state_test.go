@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -348,5 +349,53 @@ func TestUpdateTimesOutWhenStateLockIsHeld(t *testing.T) {
 	})
 	if !errors.Is(err, ErrLockTimeout) {
 		t.Fatalf("Update error = %v, want ErrLockTimeout", err)
+	}
+}
+
+func TestNamedPortsPersistAndOldEntriesLoad(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, stateDir), 0755); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"worktrees":{"old":{"branch":"b","path":"/p","port":3001,"created":"2025-01-01T00:00:00Z"}}}`
+	if err := os.WriteFile(filepath.Join(dir, stateDir, fileName), []byte(old), 0644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Worktrees["old"].AssignedPorts(); !slices.Equal(got, []int{3001}) {
+		t.Fatalf("old entry AssignedPorts = %v, want [3001]", got)
+	}
+
+	if err := s.Add("new", "n", "/n", 3002); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPorts("new", map[string]int{"db": 3004, "api": 3003}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Rename("new", "renamed", "/r"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(dir, s); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, stateDir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(data), `"ports"`) != 1 {
+		t.Fatalf("only the entry with named ports should write a ports key:\n%s", data)
+	}
+	loaded, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loaded.Worktrees["renamed"].AssignedPorts(); !slices.Equal(got, []int{3002, 3003, 3004}) {
+		t.Fatalf("AssignedPorts = %v, want primary then api and db", got)
+	}
+	if err := loaded.SetPorts("missing", map[string]int{"api": 1}); err == nil {
+		t.Fatal("SetPorts on a missing alias should fail")
 	}
 }

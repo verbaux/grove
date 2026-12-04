@@ -41,13 +41,14 @@ func init() {
 }
 
 type pruneCandidate struct {
-	Alias     string `json:"alias"`
-	Branch    string `json:"branch"`
-	Path      string `json:"path"`
-	Port      int    `json:"-"`
-	Protected bool   `json:"protected,omitempty"`
-	Status    string `json:"status"`
-	Reason    string `json:"reason,omitempty"`
+	Alias     string         `json:"alias"`
+	Branch    string         `json:"branch"`
+	Path      string         `json:"path"`
+	Port      int            `json:"-"`
+	Ports     map[string]int `json:"-"`
+	Protected bool           `json:"protected,omitempty"`
+	Status    string         `json:"status"`
+	Reason    string         `json:"reason,omitempty"`
 }
 
 type pruneSkipped struct {
@@ -207,7 +208,7 @@ func runPrune(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		status := worktreeStatus(entry.Path)
-		merged = append(merged, pruneCandidate{Alias: alias, Branch: entry.Branch, Path: entry.Path, Port: entry.Port, Protected: entry.Protected, Status: status, Reason: reason})
+		merged = append(merged, pruneCandidate{Alias: alias, Branch: entry.Branch, Path: entry.Path, Port: entry.Port, Ports: entry.Ports, Protected: entry.Protected, Status: status, Reason: reason})
 		if hasUncommittedWork(status) {
 			dirty = append(dirty, fmt.Sprintf("  %s (%s)", alias, status))
 		}
@@ -304,6 +305,7 @@ func runPrune(cmd *cobra.Command, args []string) error {
 			Branch:           wt.Branch,
 			Path:             wt.Path,
 			Port:             wt.Port,
+			Ports:            wt.Ports,
 			IncludeProtected: pruneIncludeProtected,
 		}, force)
 		if ok && pruneDeleteBranch {
