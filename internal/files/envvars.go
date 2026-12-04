@@ -40,10 +40,36 @@ func SetEnvVars(dir string, rels []string, vars map[string]string) error {
 		if !changed {
 			continue
 		}
-		// WriteFile keeps the mode of the existing file.
-		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o600); err != nil {
+		if err := replaceFile(path, []byte(strings.Join(lines, "\n"))); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// replaceFile swaps in a new file with the old content's permission bits. It
+// writes a temporary file and renames it, so a read-only file (0444) still
+// updates: the rename needs write access to the directory, not the file.
+func replaceFile(path string, data []byte) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".grove-env-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }

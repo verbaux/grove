@@ -101,6 +101,13 @@ grove status --json   # machine-readable summary and rows
 
 Port collision checks and the orphan count cover the whole project even when you select one worktree. Status checks where configured symlinks point. Read the actual and expected paths below the table or in the JSON field `symlinkMismatches`.
 
+```sh
+grove why <name>      # explain one managed worktree: path, port, env vars, symlinks, copied dirs, hooks, config drift
+grove why <name> --json
+```
+
+`why` is read-only and runs no hooks. Use it when the user asks why a worktree has a given port or path, or which hooks and env vars apply to it.
+
 Use `grove status` for a quick project overview. Use `grove doctor` when you need a diagnostic checklist with error-level validation.
 
 ### Live processes

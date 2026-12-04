@@ -14,6 +14,7 @@ Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 - ` + "`grove review <pr-number> --json`" + ` — check out a PR into a worktree (requires gh CLI); without a number lists open PRs
 - ` + "`grove exec <alias-or-index> -- <command>`" + ` — run in a worktree with ` + "`GROVE_PORT`" + ` etc. set (cd does not persist between shell calls; use ` + "`sh -c`" + ` for pipes)
 - ` + "`grove list --json`" + ` / ` + "`grove status [alias] --json`" + ` — worktrees with path, port, status, note
+- ` + "`grove why <alias> --json`" + ` — explain a worktree's path, port, env vars, symlinks, hooks (read-only)
 - ` + "`grove ps --json`" + ` — live listeners on assigned worktree ports (read-only)
 - ` + "`grove sync <alias> --json`" + ` — apply current config to an existing worktree; add ` + "`--dry-run`" + ` to preview without changes
 - ` + "`grove note <alias> \"text\"`" + ` — short local note; ` + "`--clear`" + ` removes it

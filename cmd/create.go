@@ -218,7 +218,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	if len(copied) > 0 && !quiet {
 		fmt.Printf("  ✓ copied %d .env file(s)\n", len(copied))
 	}
-	if err := files.SetEnvVars(worktreePath, copied, portEnvValues(cfg, port)); err != nil {
+	if err := setEnvVars(worktreePath, copied, portEnvValues(cfg, port)); err != nil {
 		setupErr = fmt.Errorf("set port in .env files: %w", err)
 		return result, setupErr
 	}

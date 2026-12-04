@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/verbaux/grove/internal/config"
+	"github.com/verbaux/grove/internal/files"
 	"github.com/verbaux/grove/internal/git"
 	"github.com/verbaux/grove/internal/state"
 )
@@ -32,6 +33,9 @@ func composeProjectName(prefix, alias string) string {
 	}, name)
 	return strings.TrimLeft(name, "-_")
 }
+
+// setEnvVars is files.SetEnvVars; tests replace it to force a failure.
+var setEnvVars = files.SetEnvVars
 
 // portEnvValues maps each variable named in cfg.PortEnv to the port.
 func portEnvValues(cfg config.Config, port int) map[string]string {

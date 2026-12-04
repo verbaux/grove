@@ -203,6 +203,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <li><code>grove exec &lt;name&gt; -- &lt;cmd&gt;</code><span>Run a command in a worktree with <code>GROVE_PORT</code> set</span></li>
 <li><code>grove list</code><span>Status, detached mode, port, note, index; <code>--json</code> <code>--plain</code></span></li>
 <li><code>grove status [name|index]</code><span>Read-only health: dirty state, drift, symlinks, ports, orphans, freshness; one worktree by name or index; <code>--json</code></span></li>
+<li><code>grove why &lt;name|index&gt;</code><span>Read-only explanation of a worktree's path, port, env vars, symlinks, copied dirs, and hooks; <code>--json</code></span></li>
 <li><code>grove ps</code><span>Live running/stopped status for assigned ports</span></li>
 <li><code>grove review [pr]</code><span>List open PRs or check one out; <code>--name</code> sets the alias</span></li>
 <li><code>grove rename &lt;name&gt; &lt;alias&gt;</code><span>Rename a worktree; preserves its port</span></li>

@@ -8,6 +8,7 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Recently shipped
 
+- **`grove why <name>`.** Read-only explanation of how a managed worktree's path, port, env vars, symlinks, copied directories, and hooks were derived. Supports `--json`.
 - **Port in `.env` and Compose isolation.** `portEnv` in `.groverc.json` sets variables such as `PORT` to the assigned port in copied `.env*` files. With `composeProject`, hooks and `grove exec` get `COMPOSE_PROJECT_NAME=<prefix>-<alias>`, so Compose stacks of different worktrees stay apart.
 
 - **Sync preview.** `grove sync <name> --dry-run` shows planned changes and conflicts without changing anything or running hooks.
@@ -57,7 +58,6 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Later
 
-- **`grove why <alias>`.** Explain how Grove derived a worktree's path, port, symlinks, hooks, and state entry so setup issues are debuggable without reading config internals.
 - **Branch freshness hints.** Report branches that are behind the base branch, have no unique commits, lost their upstream, or were deleted remotely.
 - **Monorepo awareness.** JS workspaces already get a per-worktree install instead of `node_modules` symlinks. Next: per-package `afterCreate` targeting and `.env` path resolution across workspace roots.
 - **Smarter ports.** Feed live-process data back into port *assignment* — skip ports that are already bound at create-time — and add support for multiple ports per worktree. (Implement before TUI dashboard — the dashboard reads this enriched port data model.)

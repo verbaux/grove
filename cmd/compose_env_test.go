@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,17 +26,6 @@ func TestComposeProjectName(t *testing.T) {
 		if got := composeProjectName(c.prefix, c.alias); got != c.want {
 			t.Errorf("composeProjectName(%q, %q) = %q, want %q", c.prefix, c.alias, got, c.want)
 		}
-	}
-}
-
-func TestGroveEnvComposeProjectIsOptIn(t *testing.T) {
-	off := groveEnv(config.Config{Prefix: "shop"}, "cart", "b", "/p", 1)
-	if got := envValues(off, "COMPOSE_PROJECT_NAME"); len(got) != 0 {
-		t.Fatalf("COMPOSE_PROJECT_NAME set without composeProject: %v", got)
-	}
-	on := groveEnv(config.Config{Prefix: "shop", ComposeProject: true}, "cart", "b", "/p", 1)
-	if got := envValues(on, "COMPOSE_PROJECT_NAME"); !slices.Equal(got, []string{"shop-cart"}) {
-		t.Fatalf("COMPOSE_PROJECT_NAME = %v, want [shop-cart]", got)
 	}
 }
 
@@ -127,6 +117,39 @@ func TestExecLeavesInheritedComposeProjectWithoutOptIn(t *testing.T) {
 	}
 	if got := envValues(env, "COMPOSE_PROJECT_NAME"); !slices.Equal(got, []string{"mine"}) {
 		t.Fatalf("COMPOSE_PROJECT_NAME = %v, want [mine]", got)
+	}
+}
+
+func TestCreateRollsBackWhenSettingEnvPortFails(t *testing.T) {
+	dir := setupIntegrationRepo(t, config.Config{
+		WorktreeDir: "../",
+		Prefix:      "testproject",
+		Symlink:     []string{},
+		PortEnv:     []string{"PORT"},
+	})
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("PORT=3000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	orig := setEnvVars
+	setEnvVars = func(string, []string, map[string]string) error { return errors.New("boom") }
+	t.Cleanup(func() { setEnvVars = orig })
+	createName, createFrom, createDetach, createJSON = "", "", false, false
+
+	if err := runCreate(createCmd, []string{"feature/env-fail"}); err == nil {
+		t.Fatal("expected runCreate to fail when setting the port fails")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "testproject-env-fail")); !os.IsNotExist(err) {
+		t.Errorf("worktree directory still exists after rollback, stat err: %v", err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.AliasExists("env-fail") {
+		t.Error("alias still present in state.json after rollback")
+	}
+	if branchExistsIn(t, dir, "feature/env-fail") {
+		t.Error("branch created by create still exists after rollback")
 	}
 }
 

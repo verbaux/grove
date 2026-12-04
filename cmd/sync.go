@@ -273,7 +273,7 @@ func (r *syncRun) copyDirs(names []string) error {
 // If that fails, it removes the copies: a later sync skips files that already
 // exist, so they would otherwise keep the port of the main worktree.
 func setCopiedEnvPort(cfg config.Config, entry state.WorktreeEntry, copied []string) error {
-	err := files.SetEnvVars(entry.Path, copied, portEnvValues(cfg, entry.Port))
+	err := setEnvVars(entry.Path, copied, portEnvValues(cfg, entry.Port))
 	if err == nil {
 		return nil
 	}

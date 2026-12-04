@@ -198,6 +198,35 @@ payments  feature/pay     clean          drift   1 missing   3214  behind 3, no 
 
 ---
 
+### `grove why <name-or-number>`
+
+Explains how Grove derived the path, port, environment variables, symlinks, copied directories, and hooks of one managed worktree. It reads the worktree's entry in `.grove/state.json` and the current `.groverc.json`. It is read-only: it changes no files or state and runs no hooks. It accepts an alias, branch, path, or list index, and refuses orphans and the main worktree. `--json` prints the same data as JSON.
+
+```
+$ grove why auth
+auth  feature/auth
+  Path:    /work/myapp-auth
+           standard: worktreeDir "../" + prefix "myapp" + alias
+  Port:    3487, the hash of "auth" in 3001-3999
+           set in copied .env* files: PORT
+  Env for hooks and exec:
+           GROVE_ALIAS=auth
+           GROVE_BRANCH=feature/auth
+           GROVE_PATH=/work/myapp-auth
+           GROVE_PORT=3487
+  Symlinks:
+           node_modules
+  Copied:  none configured
+  afterCreate:
+           npm install
+  beforeRemove: none
+  afterRemove: none
+  Config:  ok
+  State:   created 2026-12-04T10:00:00Z
+```
+
+The port line says whether the saved port is the hash of the alias, a different port (the hash port was probably taken), or outside the current `portRange`. `Config` shows `ok`, `drift` when the `.groverc.json` setup changed since the worktree was created, or `unknown` when the worktree was created before Grove recorded the setup hash.
+
 ### `grove ps`
 
 Shows whether managed worktree ports currently have a local TCP listener.

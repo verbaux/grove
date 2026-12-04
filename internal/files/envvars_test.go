@@ -39,6 +39,29 @@ func TestSetEnvVars(t *testing.T) {
 	}
 }
 
+func TestSetEnvVarsUpdatesReadOnlyFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".env")
+	if err := os.WriteFile(path, []byte("PORT=3000\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetEnvVars(dir, []string{".env"}, map[string]string{"PORT": "3456"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(path)
+	if string(got) != "PORT=3456\n" {
+		t.Fatalf("file = %q", got)
+	}
+	info, _ := os.Stat(path)
+	if info.Mode().Perm() != 0o444 {
+		t.Fatalf("mode = %v, want 0444", info.Mode().Perm())
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("temporary files left behind: %v", entries)
+	}
+}
+
 func TestSetEnvVarsLeavesFileWithoutVariable(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".env")
