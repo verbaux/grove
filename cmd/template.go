@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/verbaux/grove/internal/config"
@@ -20,6 +19,8 @@ func init() {
 	templateCmd.AddCommand(templateDeleteCmd)
 
 	templateSaveCmd.Flags().BoolP("force", "f", false, "Overwrite an existing template without prompting")
+	templateListCmd.Flags().Bool("json", false, "Print the template directory and names as JSON")
+	templateShowCmd.Flags().Bool("json", false, "Accepted for consistency; the output is JSON either way")
 	templateApplyCmd.Flags().BoolP("force", "f", false, "Overwrite existing .groverc.json without prompting")
 }
 
@@ -109,12 +110,22 @@ func runTemplateList(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(names) == 0 {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if len(names) == 0 && !asJSON {
 		fmt.Println("No templates saved.")
 		fmt.Println("  Save one: grove template save <name>")
 		return nil
 	}
 	dir, _ := templates.Dir()
+	if asJSON {
+		if names == nil {
+			names = []string{}
+		}
+		return printJSON(struct {
+			Dir       string   `json:"dir"`
+			Templates []string `json:"templates"`
+		}{dir, names})
+	}
 	fmt.Printf("Templates in %s:\n", dir)
 	for _, n := range names {
 		fmt.Printf("  %s\n", n)
@@ -151,8 +162,11 @@ func runTemplateApply(cmd *cobra.Command, args []string) error {
 	}
 
 	if _, err := os.Stat(cwd + "/" + config.FileName); err == nil && !force {
-		answer := prompt(".groverc.json already exists in this directory. Overwrite? [y/N]", "n")
-		if strings.ToLower(answer) != "y" {
+		ok, err := confirm(".groverc.json already exists in this directory. Overwrite? [y/N]", "with --force")
+		if err != nil {
+			return err
+		}
+		if !ok {
 			fmt.Println("Aborted.")
 			return nil
 		}

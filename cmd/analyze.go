@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
@@ -127,8 +126,11 @@ func applyChanges(root string, cfg config.Config, pending []detect.Suggestion, s
 
 	if !analyzeYes {
 		fmt.Println()
-		answer := strings.ToLower(prompt(fmt.Sprintf("Write %d addition(s) and %d removal(s) to .groverc.json? [y/N]", len(pending), len(stale)), "n"))
-		if answer != "y" {
+		ok, err := confirm(fmt.Sprintf("Write %d addition(s) and %d removal(s) to .groverc.json? [y/N]", len(pending), len(stale)), "with --yes")
+		if err != nil {
+			return err
+		}
+		if !ok {
 			fmt.Println("aborted")
 			return nil
 		}

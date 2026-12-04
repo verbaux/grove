@@ -47,6 +47,7 @@ func init() {
 	skillCmd.AddCommand(skillInstallCmd)
 	skillCmd.AddCommand(skillUninstallCmd)
 	skillCmd.AddCommand(skillPathCmd)
+	skillPathCmd.Flags().Bool("json", false, "Print the install paths and status as JSON")
 
 	skillInstallCmd.Flags().StringVar(&skillTargetFlag, "target", "", "install to specific agent: claude | codex")
 	skillInstallCmd.Flags().StringVar(&skillDirFlag, "dir", "", "install into custom skills directory (overrides --target)")
@@ -154,8 +155,11 @@ func runSkillInstall(cmd *cobra.Command, args []string) error {
 		target := filepath.Join(groveDir, "SKILL.md")
 
 		if _, err := os.Stat(target); err == nil && !skillForceFlag {
-			answer := prompt(fmt.Sprintf("%s exists. Overwrite? [y/N]", target), "N")
-			if !strings.EqualFold(strings.TrimSpace(answer), "y") {
+			ok, err := confirm(fmt.Sprintf("%s exists. Overwrite? [y/N]", target), "with --force")
+			if err != nil {
+				return err
+			}
+			if !ok {
 				fmt.Printf("  skipped %s\n", target)
 				continue
 			}
@@ -190,8 +194,11 @@ func runSkillUninstall(cmd *cobra.Command, args []string) error {
 		}
 
 		if !skillForceFlag {
-			answer := prompt(fmt.Sprintf("Remove %s? [y/N]", groveDir), "N")
-			if !strings.EqualFold(strings.TrimSpace(answer), "y") {
+			ok, err := confirm(fmt.Sprintf("Remove %s? [y/N]", groveDir), "with --force")
+			if err != nil {
+				return err
+			}
+			if !ok {
 				fmt.Printf("  skipped %s\n", groveDir)
 				continue
 			}
@@ -211,15 +218,33 @@ func runSkillPath(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	type skillPathEntry struct {
+		Target string `json:"target"`
+		Path   string `json:"path"`
+		Status string `json:"status"`
+	}
+	entries := make([]skillPathEntry, 0, len(targets))
 	for _, t := range targets {
 		target := filepath.Join(t.SkillsDir, "grove", "SKILL.md")
-		status := "(not installed)"
+		status := "not-installed"
 		if _, err := os.Stat(target); err == nil {
-			status = "(installed)"
+			status = "installed"
 		} else if _, err := os.Stat(t.ParentHint); err == nil {
-			status = "(detected, not installed)"
+			status = "detected"
 		}
-		fmt.Printf("%-8s %s %s\n", t.Name, target, status)
+		entries = append(entries, skillPathEntry{t.Name, target, status})
+	}
+
+	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
+		return printJSON(entries)
+	}
+	labels := map[string]string{
+		"installed":     "(installed)",
+		"detected":      "(detected, not installed)",
+		"not-installed": "(not installed)",
+	}
+	for _, e := range entries {
+		fmt.Printf("%-8s %s %s\n", e.Target, e.Path, labels[e.Status])
 	}
 	return nil
 }

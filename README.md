@@ -91,6 +91,14 @@ Create AGENTS.md with AI coding agent instructions? [Y/n]:
 Next: grove create <branch>
 ```
 
+| Flag | Effect |
+|---|---|
+| `--yes` | Skip the wizard. Use the defaults (prefix is the directory name), accept every detected suggestion, and create `AGENTS.md`. |
+| `--template <name>` | Start from a saved template and skip the wizard. |
+| `--force`, `-f` | Overwrite an existing `.groverc.json` without asking. |
+
+Without a terminal, `grove init` stops at the first question and names `--yes` and `--template <name>`. If `.groverc.json` already exists, it asks before overwriting (also with `--template`) and fails without a terminal unless you pass `--force`. Answering `n` at a prompt prints `Aborted.` and exits 0.
+
 Nothing is symlinked by default: `node_modules` is offered only when `package.json` and an installed `node_modules` exist, so Go, Python, or Rust projects don't get a dangling symlink entry.
 
 ---
@@ -611,13 +619,15 @@ grove template save nextjs
 # Overwrite an existing template without prompting (required without a terminal)
 grove template save nextjs --force
 
-# List saved templates
+# List saved templates (--json prints {"dir": "...", "templates": [...]})
 grove template list
+grove template list --json
 
-# Show a template's contents
+# Show a template's contents (always JSON; --json is accepted and changes nothing)
 grove template show nextjs
 
 # Apply a template to the current directory
+# (--force overwrites an existing .groverc.json without prompting; required without a terminal)
 cd new-project
 grove template apply nextjs
 
@@ -629,6 +639,8 @@ grove template delete nextjs
 ```
 
 Template names: letters, digits, dash, underscore.
+
+Without a terminal, `template save` and `template apply` fail with a message that names `--force` instead of exiting 0 without changes. Answering `n` at the prompt still prints `Aborted.` and exits 0.
 
 ---
 
@@ -1075,9 +1087,15 @@ grove skill install --force
 # Show current install paths and status
 grove skill path
 
-# Remove
+# Same, as JSON: [{"target": "claude", "path": "...", "status": "installed"}]
+# status is installed, detected (agent directory exists, skill missing), or not-installed
+grove skill path --json
+
+# Remove (--force skips the prompt)
 grove skill uninstall
 ```
+
+Without a terminal, `skill install` and `skill uninstall` fail with a message that names `--force` when they need a confirmation. Answering `n` still skips the directory and exits 0.
 
 After install, the agent will detect `.groverc.json` and route worktree operations through Grove (create, list, review PRs, adopt orphans, etc.).
 

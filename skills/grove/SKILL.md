@@ -271,7 +271,7 @@ Use `--dry-run --json` when an agent or script needs to inspect prune candidates
 ## Rules
 
 - NEVER use `git worktree add/remove` directly when Grove is available — bypasses state tracking.
-- Without a terminal, `clean` and `prune` fail unless you pass `--yes`; `template save` needs `--force` to overwrite; `adopt` with several orphans needs a branch or path. Do not add `--yes` or `--force` until the user has approved the removals.
+- Without a terminal, `clean` and `prune` fail unless you pass `--yes`; `template save`, `template apply`, and `skill install`/`uninstall` need `--force`; `analyze --apply` needs `--yes`; `init` needs `--yes` or `--template <name>` (plus `--force` to overwrite `.groverc.json`); `adopt` with several orphans needs a branch or path. Do not add `--yes` or `--force` until the user has approved the change.
 - Before running `grove clean`, show the user the `--dry-run` output with the intended flags and confirm the listed removals.
 - Protected worktrees are intentional; do not pass `--include-protected` unless the user explicitly asks.
 - `grove analyze --apply` and `--apply --clean` mutate `.groverc.json`; show the planned diff (use `--dry-run`) and confirm with the user before running without `--yes`.

@@ -43,9 +43,8 @@ func TestInitDefaultsSkipNodeModulesOutsideNodeProjects(t *testing.T) {
 	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}
-	reader = bufio.NewReader(strings.NewReader("")) // EOF: accept every default
-	t.Cleanup(func() { reader = nil })
-	initTemplate = ""
+	noInput(t)
+	setInitFlags(t, true, false)
 
 	if _, err := captureStdout(t, func() error { return runInit(initCmd, nil) }); err != nil {
 		t.Fatal(err)
@@ -83,7 +82,10 @@ func TestApplyDetectPromptsRoutesInstallByAcceptedSymlink(t *testing.T) {
 			reader = bufio.NewReader(strings.NewReader(tt.answers))
 			t.Cleanup(func() { reader = nil })
 
-			got := applyDetectPrompts(root, config.Config{})
+			got, err := applyDetectPrompts(root, config.Config{}, initAsk(false))
+			if err != nil {
+				t.Fatal(err)
+			}
 
 			if !reflect.DeepEqual(got.Symlink, tt.wantSymlink) ||
 				!reflect.DeepEqual(got.AfterCreate, tt.wantAfter) ||

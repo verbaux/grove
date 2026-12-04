@@ -15,19 +15,49 @@ import (
 	"github.com/verbaux/grove/internal/templates"
 )
 
-var initTemplate string
+var (
+	initTemplate string
+	initYes      bool
+	initForce    bool
+)
+
+// askFunc asks one wizard question and returns the answer or the default.
+type askFunc func(question, defaultVal string) (string, error)
+
+// initAsk returns the wizard's question function. With yes, every question
+// takes its default. Otherwise it fails when stdin ends before an answer, so a
+// non-interactive run stops instead of silently accepting the defaults.
+func initAsk(yes bool) askFunc {
+	return func(question, defaultVal string) (string, error) {
+		if yes {
+			return defaultVal, nil
+		}
+		answer, err := promptWithError(question, defaultVal)
+		if err != nil {
+			return "", fmt.Errorf("no answer available on stdin: %w — rerun grove init --yes to accept the defaults, or grove init --template <name>", err)
+		}
+		return answer, nil
+	}
+}
 
 func init() {
 	rootCmd.AddCommand(initCmd)
 	initCmd.Flags().StringVar(&initTemplate, "template", "", "Initialize from a saved template (skips interactive prompts)")
+	initCmd.Flags().BoolVar(&initYes, "yes", false, "Skip the wizard: use the defaults and accept every detected suggestion")
+	initCmd.Flags().BoolVarP(&initForce, "force", "f", false, "Overwrite an existing .groverc.json without prompting")
 	_ = initCmd.RegisterFlagCompletionFunc("template", completeTemplates)
 }
 
 var initCmd = &cobra.Command{
 	Use:   "init",
 	Short: "Initialize grove in the current project",
-	Long:  "Interactive wizard that creates .groverc.json with your preferences.",
-	RunE:  runInit,
+	Long: `Interactive wizard that creates .groverc.json with your preferences.
+
+Without a terminal, the wizard stops at the first question. Pass --yes to
+accept the defaults and every detected suggestion, or --template <name> to
+start from a saved template. Pass --force to overwrite an existing
+.groverc.json without a prompt.`,
+	RunE: runInit,
 }
 
 func runInit(cmd *cobra.Command, args []string) error {
@@ -37,11 +67,16 @@ func runInit(cmd *cobra.Command, args []string) error {
 	}
 
 	if _, err := os.Stat(filepath.Join(cwd, config.FileName)); err == nil {
-		fmt.Println(".groverc.json already exists in this directory.")
-		answer := prompt("Overwrite? [y/N]", "n")
-		if strings.ToLower(answer) != "y" {
-			fmt.Println("Aborted.")
-			return nil
+		if !initForce {
+			fmt.Println(".groverc.json already exists in this directory.")
+			ok, err := confirm("Overwrite? [y/N]", "with --force")
+			if err != nil {
+				return err
+			}
+			if !ok {
+				fmt.Println("Aborted.")
+				return nil
+			}
 		}
 	}
 
@@ -61,50 +96,10 @@ func runInit(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	cfg := config.Default()
-
-	defaultPrefix := filepath.Base(cwd)
-	cfg.Prefix = prompt(
-		fmt.Sprintf("Prefix for worktree directories [%s]", defaultPrefix),
-		defaultPrefix,
-	)
-
-	cfg.WorktreeDir = prompt(
-		fmt.Sprintf("Where to place worktrees [%s]", cfg.WorktreeDir),
-		cfg.WorktreeDir,
-	)
-
-	symlinkInput := prompt(
-		"Directories to symlink (comma-separated, leave empty for none; detected ones are offered below) []",
-		"",
-	)
-	cfg.Symlink = splitAndTrim(symlinkInput)
-
-	copyDirsInput := prompt(
-		"Directories to copy as build cache (comma-separated, leave empty for none) []",
-		"",
-	)
-	cfg.CopyDirs = splitAndTrim(copyDirsInput)
-
-	portRangeInput := prompt(
-		fmt.Sprintf("Port range for worktrees (format min-max) [%d-%d]", config.DefaultPortMin, config.DefaultPortMax),
-		fmt.Sprintf("%d-%d", config.DefaultPortMin, config.DefaultPortMax),
-	)
-	if pr, err := parsePortRange(portRangeInput); err == nil {
-		if pr.Min != config.DefaultPortMin || pr.Max != config.DefaultPortMax {
-			cfg.PortRange = &pr
-		}
-	} else {
-		fmt.Printf("  Warning: %v — using defaults\n", err)
+	cfg, err := runInitWizard(cwd, initAsk(initYes))
+	if err != nil {
+		return err
 	}
-
-	afterCreateInput := prompt("Command to run after creating worktree (leave empty for none) []", "")
-	if afterCreateInput != "" {
-		cfg.AfterCreate = config.Commands(afterCreateInput)
-	}
-
-	cfg = applyDetectPrompts(cwd, cfg)
-	cfg.Schema = config.SchemaURL(Version)
 
 	if err := config.Save(cwd, cfg); err != nil {
 		return err
@@ -127,7 +122,11 @@ func runInit(cmd *cobra.Command, args []string) error {
 	if len(cfg.AfterCreate) > 0 {
 		fmt.Printf("  After create: %s\n", strings.Join(cfg.AfterCreate.Strings(), ", "))
 	}
-	agentsAnswer := prompt("Create AGENTS.md with AI coding agent instructions? [Y/n]", "y")
+	// The config is already written, so a missing answer here keeps the default.
+	agentsAnswer := "y"
+	if !initYes {
+		agentsAnswer = prompt("Create AGENTS.md with AI coding agent instructions? [Y/n]", "y")
+	}
 	if strings.ToLower(agentsAnswer) != "n" {
 		if err := writeAgentsMd(cwd); err != nil {
 			fmt.Printf("  Warning: could not write AGENTS.md: %v\n", err)
@@ -140,6 +139,75 @@ func runInit(cmd *cobra.Command, args []string) error {
 	fmt.Println("Next: grove create <branch>")
 
 	return nil
+}
+
+// runInitWizard asks the wizard questions and returns the resulting config.
+func runInitWizard(cwd string, ask askFunc) (config.Config, error) {
+	cfg := config.Default()
+
+	defaultPrefix := filepath.Base(cwd)
+	var err error
+	if cfg.Prefix, err = ask(
+		fmt.Sprintf("Prefix for worktree directories [%s]", defaultPrefix),
+		defaultPrefix,
+	); err != nil {
+		return cfg, err
+	}
+
+	if cfg.WorktreeDir, err = ask(
+		fmt.Sprintf("Where to place worktrees [%s]", cfg.WorktreeDir),
+		cfg.WorktreeDir,
+	); err != nil {
+		return cfg, err
+	}
+
+	symlinkInput, err := ask(
+		"Directories to symlink (comma-separated, leave empty for none; detected ones are offered below) []",
+		"",
+	)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.Symlink = splitAndTrim(symlinkInput)
+
+	copyDirsInput, err := ask(
+		"Directories to copy as build cache (comma-separated, leave empty for none) []",
+		"",
+	)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.CopyDirs = splitAndTrim(copyDirsInput)
+
+	defaultRange := fmt.Sprintf("%d-%d", config.DefaultPortMin, config.DefaultPortMax)
+	portRangeInput, err := ask(
+		fmt.Sprintf("Port range for worktrees (format min-max) [%s]", defaultRange),
+		defaultRange,
+	)
+	if err != nil {
+		return cfg, err
+	}
+	if pr, err := parsePortRange(portRangeInput); err == nil {
+		if pr.Min != config.DefaultPortMin || pr.Max != config.DefaultPortMax {
+			cfg.PortRange = &pr
+		}
+	} else {
+		fmt.Printf("  Warning: %v — using defaults\n", err)
+	}
+
+	afterCreateInput, err := ask("Command to run after creating worktree (leave empty for none) []", "")
+	if err != nil {
+		return cfg, err
+	}
+	if afterCreateInput != "" {
+		cfg.AfterCreate = config.Commands(afterCreateInput)
+	}
+
+	if cfg, err = applyDetectPrompts(cwd, cfg, ask); err != nil {
+		return cfg, err
+	}
+	cfg.Schema = config.SchemaURL(Version)
+	return cfg, nil
 }
 
 func writeAgentsMd(dir string) error {
@@ -160,7 +228,7 @@ func writeAgentsMd(dir string) error {
 // suggestion the user has not already covered as a y/n prompt. Symlinks are
 // offered first so that install hooks are routed against the symlinks the
 // user has accepted by then.
-func applyDetectPrompts(root string, cfg config.Config) config.Config {
+func applyDetectPrompts(root string, cfg config.Config, ask askFunc) (config.Config, error) {
 	headerShown := false
 	for _, raw := range groupByKind(detect.Analyze(root)) {
 		s := detect.Adapt(cfg.Symlink, []detect.Suggestion{raw})[0]
@@ -173,8 +241,11 @@ func applyDetectPrompts(root string, cfg config.Config) config.Config {
 			headerShown = true
 		}
 		question := fmt.Sprintf("  Add %s %q? (%s) [Y/n]", s.Kind, s.Value, s.Reason)
-		answer := strings.ToLower(prompt(question, "y"))
-		if answer == "n" {
+		answer, err := ask(question, "y")
+		if err != nil {
+			return cfg, err
+		}
+		if strings.ToLower(answer) == "n" {
 			continue
 		}
 		switch s.Kind {
@@ -188,7 +259,7 @@ func applyDetectPrompts(root string, cfg config.Config) config.Config {
 			cfg.AfterDetachedCreate = append(cfg.AfterDetachedCreate, config.HookCommand{Run: s.Value})
 		}
 	}
-	return cfg
+	return cfg, nil
 }
 
 func configCoversSuggestion(cfg config.Config, s detect.Suggestion) bool {
