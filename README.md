@@ -808,6 +808,7 @@ Project config, lives in the repo root.
 | `copyDirsOnDetach`    | `true`             | Copy `copyDirs` during `grove create --detach`; set `false` for a clean dependency boundary |
 | `afterCreate`         | `""`               | Shell command(s) to run after setup — string or array (see below) |
 | `afterDetachedCreate` | `""`               | Shell command(s) to run before `afterCreate` when `--detach` is passed (string or array) |
+| `hooks`               | none               | Commands that run before and after `create`, `review`, and `remove` (see Event hooks) |
 | `beforeRemove`        | `""`               | Shell command(s) to run before removing a managed worktree (string or array) |
 | `afterRemove`         | `""`               | Shell command(s) to run after removing a managed worktree (string or array) |
 | `portRange`           | `3001–3999`        | Port range assigned to each worktree (see Ports below) |
@@ -905,6 +906,36 @@ Each command runs in the worktree directory via `sh -c`, so pipes, `&&`, subshel
 Remove hooks run only for Grove-managed worktrees removed by `grove remove`, `grove clean`, or `grove prune`. Orphan cleanup does not run them.
 
 `beforeRemove` runs in the worktree directory before deletion; failure stops removal. `afterRemove` runs from the project root after the worktree is removed and `.grove/state.json` is updated. Stale state entries whose path is already gone are cleaned without hooks.
+
+### Event hooks
+
+The `hooks` block runs commands before and after `create`, `review`, and `remove`. Each value is a string or an array, like `afterCreate`. The older keys keep working and run alongside these hooks.
+
+```json
+{
+  "hooks": {
+    "before": { "create": "scripts/check-quota.sh", "review": "echo reviewing $GROVE_PR" },
+    "after": {
+      "create": "scripts/notify.sh",
+      "review": ["scripts/open-pr-notes.sh"],
+      "remove": "scripts/cleanup.sh"
+    }
+  }
+}
+```
+
+| Hook | Runs | Directory | Failure |
+|------|------|-----------|---------|
+| `before.create` | After the limit and port checks, before `git worktree add` | Project root | Stops the command before any change |
+| `after.create` | After `afterCreate`, as part of setup | New worktree | Rolls the new worktree back |
+| `before.review` | After the PR lookup, before the branch fetch | Project root | Stops the command before any change |
+| `after.review` | After the worktree is created and tracked | New worktree | Exits non-zero and keeps the worktree |
+| `before.remove` | After `beforeRemove` | The worktree | Stops the removal |
+| `after.remove` | After `afterRemove` | Project root | Exits non-zero; the worktree is already removed |
+
+`grove review` runs `before.review`, then `before.create`, and after setup `after.create` and then `after.review`. `grove sync` and orphan or stale-entry cleanup run no event hooks. A before hook stops the command when it fails; checks that fail earlier (a taken alias, the `maxWorktrees` limit) stop it before any before hook runs. `grove why` lists the configured event hooks.
+
+Every command gets `GROVE_EVENT` (`create`, `review`, or `remove`). In a `grove review` run, every command in `hooks` also gets `GROVE_PR`. `before.review` gets only `GROVE_ALIAS` and `GROVE_BRANCH`, because the path and port do not exist yet; the other hooks get the usual `GROVE_*` variables. An unknown phase or event name, such as `"creat"`, is an error when Grove loads the config.
 
 ## Detached worktrees (`--detach`)
 

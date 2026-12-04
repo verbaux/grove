@@ -67,7 +67,10 @@ type whyResult struct {
 	Symlinks     []string  `json:"symlinks"`
 	CopyDirs     []string  `json:"copyDirs"`
 	Hooks        whyHooks  `json:"hooks"`
-	ConfigStatus string    `json:"configStatus"`
+	// EventHooks maps "<phase>.<event>", such as "before.create", to the
+	// commands the hooks block configures. It is omitted when none are set.
+	EventHooks   map[string][]string `json:"eventHooks,omitempty"`
+	ConfigStatus string              `json:"configStatus"`
 }
 
 func runWhy(cmd *cobra.Command, args []string) error {
@@ -148,6 +151,13 @@ func buildWhy(root string, cfg config.Config, alias string, entry state.Worktree
 	if entry.Detached {
 		hooks.AfterDetachedCreate = append([]string{}, cfg.AfterDetachedCreate...)
 	}
+	eventHooks := map[string][]string{}
+	for _, key := range whyEventHookKeys() {
+		phase, event, _ := strings.Cut(key, ".")
+		if commands := cfg.HooksFor(phase, event); len(commands) > 0 {
+			eventHooks[key] = append([]string{}, commands...)
+		}
+	}
 	return whyResult{
 		Alias:        alias,
 		Branch:       entry.Branch,
@@ -164,6 +174,7 @@ func buildWhy(root string, cfg config.Config, alias string, entry state.Worktree
 		Symlinks:     symlinks,
 		CopyDirs:     copyDirs,
 		Hooks:        hooks,
+		EventHooks:   eventHooks,
 		ConfigStatus: configStatus(entry.ConfigHash, currentHash),
 	}, nil
 }
@@ -206,6 +217,9 @@ func printWhy(r whyResult, cfg config.Config) {
 	printWhyList("afterCreate", r.Hooks.AfterCreate, "none")
 	printWhyList("beforeRemove", r.Hooks.BeforeRemove, "none")
 	printWhyList("afterRemove", r.Hooks.AfterRemove, "none")
+	for _, key := range whyEventHookKeys() {
+		printWhyList("hooks."+key, r.EventHooks[key], "")
+	}
 	fmt.Printf("  Config:  %s\n", r.ConfigStatus)
 	fmt.Printf("  State:   created %s", r.Created.Format(time.RFC3339))
 	for _, flag := range []struct {
@@ -243,6 +257,17 @@ func whySymlinkNone(detached bool) string {
 		return "none (detached)"
 	}
 	return "none configured"
+}
+
+// whyEventHookKeys lists the hooks block entries in the order they run.
+func whyEventHookKeys() []string {
+	var keys []string
+	for _, phase := range []string{config.HookBefore, config.HookAfter} {
+		for _, event := range []string{config.EventCreate, config.EventReview, config.EventRemove} {
+			keys = append(keys, phase+"."+event)
+		}
+	}
+	return keys
 }
 
 // printWhyList prints a labeled list. An empty list prints none, or nothing

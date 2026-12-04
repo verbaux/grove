@@ -234,6 +234,9 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 		if err := runLifecycleHook("beforeRemove", cfg.BeforeRemove, wt.Path, env); err != nil {
 			return false, err
 		}
+		if err := runEventHooks(cfg, config.HookBefore, config.EventRemove, wt.Path, env, 0, os.Stdout, false); err != nil {
+			return false, err
+		}
 	}
 
 	latest, err := state.Load(root)
@@ -284,6 +287,9 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 		return true, nil
 	}
 	if err := runLifecycleHook("afterRemove", cfg.AfterRemove, root, env); err != nil {
+		return true, err
+	}
+	if err := runEventHooks(cfg, config.HookAfter, config.EventRemove, root, env, 0, os.Stdout, false); err != nil {
 		return true, err
 	}
 	fmt.Printf("  ✓ removed %s\n", wt.Alias)

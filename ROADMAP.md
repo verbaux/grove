@@ -8,6 +8,7 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Recently shipped
 
+- **Event hooks.** A `hooks` block in `.groverc.json` with `before` and `after` maps for `create`, `review`, and `remove`. A `before` failure stops the command before any change; a failing `after.create` rolls back, a failing `after.review` keeps the worktree. Every hook gets `GROVE_EVENT`, review runs also get `GROVE_PR`, and the older hook keys keep working.
 - **Worktree limit.** `maxWorktrees` in `.groverc.json` makes `grove create` and `grove review` stop at a set number of managed worktrees, so an agent cannot create them without bound. `grove adopt` is not limited.
 - **Parallel-edit warning.** `grove status` and `grove doctor` report files that two or more worktrees changed relative to the base branch, including uncommitted and untracked files. `grove status --check-overlap` prints only the overlaps and exits non-zero, so a hook can run it. `status --json` adds `parallelEdits`.
 - **`grove why <name>`.** Read-only explanation of how a managed worktree's path, port, env vars, symlinks, copied directories, and hooks were derived. Supports `--json`.
@@ -60,7 +61,6 @@ Latest published tag: `v0.17.0`. Grove can preview a sync, skips listening ports
 
 ## Later
 
-- **Event hooks.** A `hooks` block in `.groverc.json` with `before` and `after` maps for `create`, `review`, and `remove`, such as `{"hooks": {"after": {"review": ["..."]}}}`. A `before` failure stops the command before any change. Review hooks receive `GROVE_PR`; every hook receives `GROVE_EVENT`. The existing `afterCreate`, `afterDetachedCreate`, `beforeRemove`, and `afterRemove` keys keep working. `grove review` runs `after.create` first, then `after.review`.
 - **Non-interactive audit.** Check that every command has `--json` and never prompts when there is no terminal.
 - **Branch freshness hints.** Report branches that are behind the base branch, have no unique commits, lost their upstream, or were deleted remotely.
 - **Monorepo awareness.** JS workspaces already get a per-worktree install instead of `node_modules` symlinks. Next: per-package `afterCreate` targeting and `.env` path resolution across workspace roots.

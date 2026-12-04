@@ -91,6 +91,9 @@ type Config struct {
 	// MaxWorktrees caps the managed worktrees that create and review make.
 	// Zero means no limit.
 	MaxWorktrees int `json:"maxWorktrees,omitempty"`
+	// Hooks run before and after create, review, and remove. They run in
+	// addition to the afterCreate, beforeRemove, and similar keys above.
+	Hooks *Hooks `json:"hooks,omitempty"`
 }
 
 // PathExpansionWarningReason describes why a configured path was skipped.
@@ -220,6 +223,7 @@ type setupFingerprint struct {
 	PortEnv              []string `json:"portEnv,omitempty"`
 	ComposeProject       bool     `json:"composeProject,omitempty"`
 	PortMax              int      `json:"portMax"`
+	Hooks                *Hooks   `json:"hooks,omitempty"`
 }
 
 // DefaultPortMin, DefaultPortMax — fallback range when cfg.PortRange is nil.
@@ -268,6 +272,7 @@ func SetupHash(c Config) (string, error) {
 		ComposeProject:       c.ComposeProject,
 		PortMin:              minPort,
 		PortMax:              maxPort,
+		Hooks:                normalizedHooks(c.Hooks),
 	}
 	data, err := json.Marshal(fp)
 	if err != nil {

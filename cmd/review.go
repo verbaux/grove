@@ -229,6 +229,18 @@ func runReviewCheckout(number string) error {
 		return err
 	}
 
+	// Alias problems would otherwise surface in doCreate, after before.review ran.
+	alias := reviewName
+	if alias == "" {
+		alias = fmt.Sprintf("pr-%s", number)
+	}
+	if err := validateAlias(alias); err != nil {
+		return err
+	}
+	if s.AliasExists(alias) {
+		return fmt.Errorf("alias %q already exists — use --name to choose a different one", alias)
+	}
+
 	out := reviewOut()
 	fmt.Fprintf(out, "Fetching PR #%s...\n", number)
 
@@ -239,6 +251,14 @@ func runReviewCheckout(number string) error {
 	fmt.Fprintf(out, "  #%d: %s\n", pr.Number, pr.Title)
 
 	branch := reviewBranch(pr)
+
+	// The worktree path and port do not exist yet, so only the alias and
+	// branch are exposed.
+	beforeEnv := []string{"GROVE_ALIAS=" + alias, "GROVE_BRANCH=" + branch}
+	if err := runEventHooks(cfg, config.HookBefore, config.EventReview, root, beforeEnv, pr.Number, out, false); err != nil {
+		return err
+	}
+
 	from := ""
 	if pr.IsCrossRepository {
 		refspec := fmt.Sprintf("pull/%d/head:%s", pr.Number, branch)
@@ -258,11 +278,6 @@ func runReviewCheckout(number string) error {
 	}
 	fmt.Fprintln(out, "  ✓ branch fetched")
 
-	alias := reviewName
-	if alias == "" {
-		alias = fmt.Sprintf("pr-%s", number)
-	}
-
 	result, err := doCreate(root, cfg, &s, branch, alias, from, false, reviewJSON, pr.Number)
 	if err != nil {
 		return err
@@ -272,14 +287,23 @@ func runReviewCheckout(number string) error {
 		fmt.Fprintf(out, "  Note: fork PR checked out as local branch %q — push requires adding the fork as a remote\n", branch)
 	}
 
+	// The worktree exists and is tracked by now, so a failing hook is reported
+	// after the result instead of rolling it back.
+	hookErr := runEventHooks(cfg, config.HookAfter, config.EventReview, result.Path, groveEnv(cfg, alias, branch, result.Path, result.Port), pr.Number, out, false)
+	if hookErr != nil {
+		hookErr = fmt.Errorf("worktree %q was created and kept: %w", alias, hookErr)
+	}
+
 	if reviewJSON {
-		return printJSON(struct {
+		if err := printJSON(struct {
 			createResult
 			PR   int  `json:"pr"`
 			Fork bool `json:"fork"`
-		}{result, pr.Number, pr.IsCrossRepository})
+		}{result, pr.Number, pr.IsCrossRepository}); err != nil {
+			return err
+		}
 	}
-	return nil
+	return hookErr
 }
 
 // reviewOut keeps progress messages off stdout when --json owns it.

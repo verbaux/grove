@@ -119,6 +119,10 @@ func TestWhyJSONForManagedWorktree(t *testing.T) {
 		t.Fatalf("env=%v hooks=%+v", got.Env, got.Hooks)
 	}
 
+	if got.EventHooks != nil {
+		t.Fatalf("eventHooks = %v, want omitted when the hooks block is not configured", got.EventHooks)
+	}
+
 	after, err := os.ReadFile(filepath.Join(dir, ".grove", "state.json"))
 	if err != nil {
 		t.Fatal(err)

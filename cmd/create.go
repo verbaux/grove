@@ -193,6 +193,16 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		printExpansionWarnings("copyDir", copyDirWarnings)
 	}
 
+	hookEnv := groveEnv(cfg, alias, branch, worktreePath, port)
+	hookStdout := io.Writer(os.Stdout)
+	if quiet {
+		hookStdout = os.Stderr
+	}
+
+	if err := runEventHooks(cfg, config.HookBefore, config.EventCreate, root, hookEnv, pr, hookStdout, quiet); err != nil {
+		return result, err
+	}
+
 	createdBranch, err := git.AddWorktree(worktreePath, branch, from)
 	if err != nil {
 		return result, err
@@ -287,13 +297,6 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		fmt.Printf("  ✓ copied %s\n", strings.Join(copiedDirs, ", "))
 	}
 
-	hookEnv := groveEnv(cfg, alias, branch, worktreePath, port)
-
-	hookStdout := io.Writer(os.Stdout)
-	if quiet {
-		hookStdout = os.Stderr
-	}
-
 	if detach {
 		for i, command := range cfg.AfterDetachedCreate {
 			if !quiet {
@@ -320,6 +323,11 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	}
 	if len(cfg.AfterCreate) > 0 && !quiet {
 		fmt.Println("  ✓ afterCreate done")
+	}
+
+	if err := runEventHooks(cfg, config.HookAfter, config.EventCreate, worktreePath, hookEnv, pr, hookStdout, quiet); err != nil {
+		setupErr = err
+		return result, setupErr
 	}
 
 	configHash, err := config.SetupHash(cfg)

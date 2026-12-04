@@ -26,6 +26,7 @@ Config fields:
 | `copyDirsOnDetach` | Whether detached creates copy `copyDirs` (default `true`; set `false` when cached artifacts may be incompatible) |
 | `afterCreate` | Hook command — string OR array (fail-fast sequential) |
 | `afterDetachedCreate` | Hook run before `afterCreate` when `--detach` is passed (string OR array) |
+| `hooks` | `before`/`after` commands for `create`, `review`, `remove` (string or array), run alongside the keys below. Commands get `$GROVE_EVENT`; review runs also get `$GROVE_PR`. A failing `before` hook stops the command before any change; a failing `after.create` rolls back the worktree, a failing `after.review` keeps it. Sync and orphan cleanup run none |
 | `beforeRemove` | Hook run before managed worktree removal; failure stops removal |
 | `afterRemove` | Hook run after managed worktree removal and state update |
 | `portRange` | `{min, max}` for per-worktree port assignment (default 3001–3999) |
@@ -269,7 +270,7 @@ Use `--dry-run --json` when an agent or script needs to inspect prune candidates
 - Before running `grove clean`, show the user the `--dry-run` output with the intended flags and confirm the listed removals.
 - Protected worktrees are intentional; do not pass `--include-protected` unless the user explicitly asks.
 - `grove analyze --apply` and `--apply --clean` mutate `.groverc.json`; show the planned diff (use `--dry-run`) and confirm with the user before running without `--yes`.
-- If `beforeRemove` fails, treat it as an intentional block and do not bypass it unless the user explicitly asks.
+- If `beforeRemove` or a `hooks.before.*` command fails, treat it as an intentional block and do not bypass it unless the user explicitly asks.
 - When the user asks why hooks/builds/installs aren't running in a worktree, run `grove analyze` (or `grove doctor`) first — most setup gaps are surfaced as detector suggestions or stale-path warnings.
 - Reference `$GROVE_PORT` in `afterCreate` / dev commands (assigned from `portRange`, starting at a hash of the alias; read the actual value instead of computing it).
 - Renaming a worktree preserves its assigned port; do not assume the port is re-hashed from the new alias.
