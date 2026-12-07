@@ -11,14 +11,14 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="base.css?v=v0.18.0">
 <link rel="stylesheet" href="skin-manual.css?v=v0.18.0">
-<script>(function(){try{var d=document.documentElement;d.setAttribute('data-theme',localStorage.getItem('grove-theme')||'dark');}catch(e){}})();</script>
+<script>(function(){var d=document.documentElement;d.classList.add('js');try{d.setAttribute('data-theme',localStorage.getItem('grove-theme')||'dark');}catch(e){}})();</script>
 </head>
 <body>
 <header class="nav" data-nav>
 <div class="wrap">
 <a class="brand" href="#"><span class="mark"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 4 V21"></path><path d="M12 15 C13.5 13.5, 16 13.5, 16 8"></path><path d="M12 16 C9 14, 4 14, 4 5"></path><path d="M12 16 C15 14, 20 14, 20 5"></path><circle cx="12" cy="4" r="1.3" fill="currentColor" stroke="none"></circle><circle cx="16" cy="8" r="1.3" fill="currentColor" stroke="none"></circle><circle cx="4" cy="5" r="1.3" fill="currentColor" stroke="none"></circle><circle cx="20" cy="5" r="1.3" fill="currentColor" stroke="none"></circle></svg></span><span>grove</span></a>
 <div class="links">
-<a href="#features">Features</a><a href="#agents">Agents</a><a href="#install">Install</a><a href="#commands">Commands</a><a href="https://github.com/verbaux/grove" target="_blank" rel="noopener">GitHub <span class="arr">↗</span></a>
+<a href="#features">Features</a><a href="#agents">Agents</a><a class="keep" href="#install">Install</a><a href="#commands">Commands</a><a class="keep" href="https://github.com/verbaux/grove" target="_blank" rel="noopener">GitHub <span class="arr">↗</span></a>
 <button class="tog" aria-label="Toggle theme" data-theme-toggle><svg class="sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg><svg class="moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></button>
 </div>
 </div>
@@ -131,12 +131,12 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <article class="card"><h3>Worktree notes</h3><p><code>grove note auth "waiting for review"</code> keeps short context beside the worktree, shown in list and status.</p></article>
 <article class="card"><h3>Daily status</h3><p><code>grove status</code>: dirty trees, config drift, broken or misdirected symlinks, port collisions, orphans, branch freshness, upstream state. Read-only.</p></article>
 <article class="card"><h3>Explain a worktree</h3><p><code>grove why auth</code> shows where its path, port, env vars, symlinks, and hooks come from, and whether its config drifted.</p></article>
-<article class="card"><h3>Config sync</h3><p>Changed <code>.groverc.json</code>? <code>grove sync</code> adds missing symlinks, envs and <code>copyDirs</code> to existing worktrees. Preview with <code>--dry-run</code>.</p></article>
+<article class="card"><h3>Config sync</h3><p>Changed <code>.groverc.json</code>? <code>grove sync</code> adds missing symlinks, envs and <code>copyDirs</code> to existing worktrees. Preview with <code class="tok">--dry-run</code>.</p></article>
 </div>
 
 <div class="fpanel" data-fp="safety">
 <article class="card"><h3>Protected worktrees</h3><p><code>grove protect</code> keeps a worktree out of <code>remove</code>, <code>clean</code> and <code>prune</code> until you opt in.</p></article>
-<article class="card"><h3>Worktree cleanup</h3><p><code>grove prune</code> removes merged worktrees, including squash merges. Use <code>--stale</code> for worktrees with neither a branch on origin nor an open PR in origin’s GitHub repository. Requires authenticated <code>gh</code> and network access; failed checks stop removal.</p><p>Preview with <code>grove prune --stale --dry-run</code>: unpublished work can qualify. With <code>--delete-branch</code>, stale mode keeps unmerged branches unless <code>--force</code> is set.</p><p>Use <code>--reviews</code> to remove every worktree created by <code>grove review</code>, merged or not.</p><p>PRs merge into <code>develop</code>? Set <code>baseBranch</code> in <code>.groverc.json</code> and merge checks use it.</p></article>
+<article class="card"><h3>Worktree cleanup</h3><p><code>grove prune</code> removes merged worktrees, including squash merges. Use <code class="tok">--stale</code> for worktrees with neither a branch on origin nor an open PR in origin’s GitHub repository. Requires authenticated <code>gh</code> and network access; failed checks stop removal.</p><p>Preview with <code>grove prune --stale --dry-run</code>: unpublished work can qualify. With <code class="tok">--delete-branch</code>, stale mode keeps unmerged branches unless <code class="tok">--force</code> is set.</p><p>Use <code class="tok">--reviews</code> to remove every worktree created by <code>grove review</code>, merged or not.</p><p>PRs merge into <code>develop</code>? Set <code>baseBranch</code> in <code>.groverc.json</code> and merge checks use it.</p></article>
 <article class="card"><h3>Orphan handling</h3><p><code>grove adopt</code> registers outside worktrees. <code>grove doctor --fix</code> repairs only unambiguous issues.</p></article>
 <article class="card"><h3>Detached worktrees</h3><p><code>grove create --detach</code> skips symlinks and runs <code>afterDetachedCreate</code>. <code>sync --reattach</code> reverses it.</p></article>
 </div>
@@ -144,8 +144,8 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <div class="fpanel" data-fp="agents">
 <article class="card"><h3>Agent skill</h3><p>Ships an embedded skill. <code>grove skill install</code> detects Claude and Codex-style skill dirs, so agents route worktree ops through Grove. <a href="#agents">See it in action ↓</a></p></article>
 <article class="card"><h3>Worktree limit</h3><p><code>maxWorktrees</code> stops <code>create</code> and <code>review</code> at a set count, so an agent cannot create worktrees without bound.</p></article>
-<article class="card"><h3>Parallel-edit warning</h3><p><code>grove status</code> lists files that several worktrees change. <code>--check-overlap</code> exits non-zero, so a hook can stop on it.</p></article>
-<article class="card"><h3>Scriptable</h3><p><code>--json</code> on <code>remove</code>, <code>adopt</code>, <code>protect</code>, and <code>note</code>. Without a terminal, prompts fail and name the flag to pass instead of doing nothing.</p></article>
+<article class="card"><h3>Parallel-edit warning</h3><p><code>grove status</code> lists files that several worktrees change. <code class="tok">--check-overlap</code> exits non-zero, so a hook can stop on it.</p></article>
+<article class="card"><h3>Scriptable</h3><p><code class="tok">--json</code> on <code>remove</code>, <code>adopt</code>, <code>protect</code>, and <code>note</code>. Without a terminal, prompts fail and name the flag to pass instead of doing nothing.</p></article>
 </div>
 </div>
 </section>
@@ -190,39 +190,39 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <section class="sec" id="commands">
 <div class="wrap">
 <div class="sec-head rv"><span class="kick">05 · reference</span><h2>Commands.</h2><p class="sub">Grouped by when you'd reach for them.</p></div>
-<details class="grp"><summary><span class="idx">01</span><h4>Setup<span>once per project</span></h4><span class="cnt">6 commands</span><span class="chev">+</span></summary>
+<details class="grp"><summary><span class="idx">01</span><h3>Setup <span>once per project</span></h3><span class="cnt">6 commands</span><span class="chev">+</span></summary>
 <ul class="rows">
-<li><code>grove init</code><span>Interactive wizard — creates <code>.groverc.json</code>, offers detected conventions; <code>--yes</code> takes the defaults</span></li>
-<li><code>grove analyze</code><span>Suggest config additions; <code>--apply</code> <code>--clean</code> <code>--dry-run</code> <code>--json</code></span></li>
+<li><code>grove init</code><span>Interactive wizard — creates <code>.groverc.json</code>, offers detected conventions; <code class="tok">--yes</code> takes the defaults</span></li>
+<li><code>grove analyze</code><span>Suggest config additions; <code class="tok">--apply</code> <code class="tok">--clean</code> <code class="tok">--dry-run</code> <code class="tok">--json</code></span></li>
 <li><code>grove template</code><span>Save / list / show / apply / delete reusable configs</span></li>
 <li><code>grove skill</code><span>Install, uninstall, or inspect the embedded agent skill</span></li>
 <li><code>grove shell-init</code><span>Completion + a <code>gcd</code> helper to <code>eval</code> from your shell rc</span></li>
 <li><code>grove completion</code><span>zsh, bash, fish, powershell</span></li>
 </ul></details>
-<details class="grp" open><summary><span class="idx">02</span><h4>Daily<span>the ones you'll alias</span></h4><span class="cnt">11 commands</span><span class="chev">+</span></summary>
+<details class="grp" open><summary><span class="idx">02</span><h3>Daily <span>the ones you'll alias</span></h3><span class="cnt">11 commands</span><span class="chev">+</span></summary>
 <ul class="rows">
-<li><code>grove create &lt;branch&gt;</code><span>Create worktree + setup; <code>--name</code> <code>--from</code> <code>--detach</code></span></li>
+<li><code>grove create &lt;branch&gt;</code><span>Create worktree + setup; <code class="tok">--name</code> <code class="tok">--from</code> <code class="tok">--detach</code></span></li>
 <li><code>grove cd [name|index]</code><span>Print path to cd into; fuzzy picker without args</span></li>
-<li><code>grove open [name|index]</code><span>Open in your editor; <code>editor</code> config / <code>$EDITOR</code> / <code>--editor</code></span></li>
+<li><code>grove open [name|index]</code><span>Open in your editor; <code>editor</code> config / <code>$EDITOR</code> / <code class="tok">--editor</code></span></li>
 <li><code>grove exec &lt;name&gt; -- &lt;cmd&gt;</code><span>Run a command in a worktree with <code>GROVE_PORT</code> set</span></li>
-<li><code>grove list</code><span>Status, detached mode, port, note, index; <code>--json</code> <code>--plain</code></span></li>
-<li><code>grove status [name|index]</code><span>Read-only health: dirty state, drift, symlinks, ports, orphans, freshness, upstream, parallel edits; one worktree by name or index; <code>--json</code> <code>--check-overlap</code></span></li>
-<li><code>grove why &lt;name|index&gt;</code><span>Read-only explanation of a worktree's path, port, env vars, symlinks, copied dirs, and hooks; <code>--json</code></span></li>
+<li><code>grove list</code><span>Status, detached mode, port, note, index; <code class="tok">--json</code> <code class="tok">--plain</code></span></li>
+<li><code>grove status [name|index]</code><span>Read-only health: dirty state, drift, symlinks, ports, orphans, freshness, upstream, parallel edits; one worktree by name or index; <code class="tok">--json</code> <code class="tok">--check-overlap</code></span></li>
+<li><code>grove why &lt;name|index&gt;</code><span>Read-only explanation of a worktree's path, port, env vars, symlinks, copied dirs, and hooks; <code class="tok">--json</code></span></li>
 <li><code>grove ps</code><span>Live running/stopped status for assigned ports</span></li>
-<li><code>grove review [number]</code><span>List open GitHub PRs or GitLab MRs, or check one out; <code>--name</code> sets the alias, <code>--provider</code> picks the host</span></li>
+<li><code>grove review [number]</code><span>List open GitHub PRs or GitLab MRs, or check one out; <code class="tok">--name</code> sets the alias, <code class="tok">--provider</code> picks the host</span></li>
 <li><code>grove rename &lt;name&gt; &lt;alias&gt;</code><span>Rename a worktree; preserves its port</span></li>
-<li><code>grove note &lt;name&gt; [text]</code><span>Show or set a short note; <code>--clear</code> removes it</span></li>
+<li><code>grove note &lt;name&gt; [text]</code><span>Show or set a short note; <code class="tok">--clear</code> removes it</span></li>
 </ul></details>
-<details class="grp"><summary><span class="idx">03</span><h4>Maintenance<span>when things get messy</span></h4><span class="cnt">8 commands</span><span class="chev">+</span></summary>
+<details class="grp"><summary><span class="idx">03</span><h3>Maintenance <span>when things get messy</span></h3><span class="cnt">8 commands</span><span class="chev">+</span></summary>
 <ul class="rows">
-<li><code>grove remove &lt;name&gt;</code><span>Remove safely; <code>--force</code> <code>--delete-branch</code> <code>--include-protected</code> <code>--json</code></span></li>
-<li><code>grove clean</code><span>Remove managed worktrees + orphans; protected ones skipped; <code>--dry-run</code> <code>--json</code> previews and flags trees that need <code>--force</code>; <code>--yes</code> skips prompts and dirty trees</span></li>
-<li><code>grove prune</code><span>Remove merged worktrees, or select worktrees with neither an origin branch nor an open PR using <code>--stale</code> (requires <code>gh</code>), or every <code>grove review</code> worktree using <code>--reviews</code>; <code>--base</code> <code>--dry-run</code> <code>--yes</code></span></li>
-<li><code>grove sync &lt;name&gt;</code><span>Apply current config to a worktree; <code>--hooks</code> <code>--reattach</code> <code>--dry-run</code> <code>--json</code></span></li>
+<li><code>grove remove &lt;name&gt;</code><span>Remove safely; <code class="tok">--force</code> <code class="tok">--delete-branch</code> <code class="tok">--include-protected</code> <code class="tok">--json</code></span></li>
+<li><code>grove clean</code><span>Remove managed worktrees + orphans; protected ones skipped; <code class="tok">--dry-run</code> <code class="tok">--json</code> previews and flags trees that need <code class="tok">--force</code>; <code class="tok">--yes</code> skips prompts and dirty trees</span></li>
+<li><code>grove prune</code><span>Remove merged worktrees, or select worktrees with neither an origin branch nor an open PR using <code class="tok">--stale</code> (requires <code>gh</code>), or every <code>grove review</code> worktree using <code class="tok">--reviews</code>; <code class="tok">--base</code> <code class="tok">--dry-run</code> <code class="tok">--yes</code></span></li>
+<li><code>grove sync &lt;name&gt;</code><span>Apply current config to a worktree; <code class="tok">--hooks</code> <code class="tok">--reattach</code> <code class="tok">--dry-run</code> <code class="tok">--json</code></span></li>
 <li><code>grove protect &lt;name&gt;</code><span>Keep out of remove/clean/prune; <code>grove unprotect</code> reverses</span></li>
-<li><code>grove adopt</code><span>Register an orphan worktree; <code>--name</code> <code>--json</code></span></li>
-<li><code>grove detach</code><span>Remove symlinks; <code>--copy</code> preserves contents first</span></li>
-<li><code>grove doctor</code><span>Diagnose config, state, symlinks, ports, deps; <code>--fix</code></span></li>
+<li><code>grove adopt</code><span>Register an orphan worktree; <code class="tok">--name</code> <code class="tok">--json</code></span></li>
+<li><code>grove detach</code><span>Remove symlinks; <code class="tok">--copy</code> preserves contents first</span></li>
+<li><code>grove doctor</code><span>Diagnose config, state, symlinks, ports, deps; <code class="tok">--fix</code></span></li>
 </ul></details>
 </div>
 </section>
@@ -242,7 +242,11 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 
 <script>
 (function(){var d=document.documentElement;
-function tab(btnSel,attr,panelSel,pattr){var bs=document.querySelectorAll(btnSel),ps=document.querySelectorAll(panelSel);bs.forEach(function(b){b.addEventListener('click',function(){var k=b.getAttribute(attr);bs.forEach(function(x){x.classList.toggle('on',x===b)});ps.forEach(function(p){p.classList.toggle('on',p.getAttribute(pattr)===k)})})})}
+function tab(btnSel,attr,panelSel,pattr){var bs=[].slice.call(document.querySelectorAll(btnSel)),ps=[].slice.call(document.querySelectorAll(panelSel));
+bs.forEach(function(b){var k=b.getAttribute(attr),p=ps.filter(function(x){return x.getAttribute(pattr)===k})[0];b.id='tab-'+k;b.setAttribute('role','tab');if(p){p.id='panel-'+k;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);p.tabIndex=0;b.setAttribute('aria-controls',p.id)}});
+function sel(b){var k=b.getAttribute(attr);bs.forEach(function(x){var on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1});ps.forEach(function(p){p.classList.toggle('on',p.getAttribute(pattr)===k)})}
+bs.forEach(function(b,i){b.addEventListener('click',function(){sel(b)});b.addEventListener('keydown',function(e){var j={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:bs.length-1}[e.key];if(j===undefined)return;e.preventDefault();var t=bs[(j+bs.length)%bs.length];sel(t);t.focus()})});
+sel(bs.filter(function(b){return b.classList.contains('on')})[0]||bs[0])}
 tab('.tt','data-t','.tp','data-p');tab('.ft','data-f','.fpanel','data-fp');
 var tb=document.querySelector('[data-theme-toggle]');function flip(){var n=d.getAttribute('data-theme')==='dark'?'light':'dark';d.setAttribute('data-theme',n);try{localStorage.setItem('grove-theme',n)}catch(e){}}
 tb.addEventListener('click',function(){document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches?document.startViewTransition(flip):flip()});

@@ -1,0 +1,595 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T11:03:09.669Z",
+  "title": "Design System: Grove",
+  "extensions": {
+    "colorMeta": {
+      "night-soil": {
+        "role": "neutral",
+        "displayName": "Night Soil",
+        "canonical": "oklch(15.7% 0.004 128.8)",
+        "purpose": "Dark-theme page background; also the terminal tab bar.",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#414240",
+          "#60625f",
+          "#818380",
+          "#a4a5a3",
+          "#c8c9c7",
+          "#eeefed"
+        ]
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "Bone Ink",
+        "canonical": "oklch(92.5% 0.010 93.6)",
+        "purpose": "Dark-theme primary text and terminal text.",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#43423e",
+          "#63615c",
+          "#84827c",
+          "#a7a59f",
+          "#cac9c4",
+          "#efeeeb"
+        ]
+      },
+      "night-ink-muted": {
+        "role": "neutral",
+        "displayName": "Ash Ink",
+        "canonical": "oklch(75.9% 0.013 96.5)",
+        "purpose": "Dark-theme secondary text: ledes, card body, nav links.",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262521",
+          "#43423d",
+          "#63615a",
+          "#84827a",
+          "#a7a59e",
+          "#cbc9c3",
+          "#f0eee9"
+        ]
+      },
+      "night-ink-faint": {
+        "role": "neutral",
+        "displayName": "Lichen Ink",
+        "canonical": "oklch(59.6% 0.012 95.3)",
+        "purpose": "Dark-theme labels, indexes, terminal comments.",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262521",
+          "#43423d",
+          "#63615b",
+          "#84827a",
+          "#a7a59e",
+          "#cbc9c3",
+          "#f0eeea"
+        ]
+      },
+      "night-rule": {
+        "role": "neutral",
+        "displayName": "Root Rule",
+        "canonical": "oklch(26.9% 0.014 113.2)",
+        "purpose": "Dark-theme default 1px rules and borders.",
+        "tonalRamp": [
+          "#0b0b09",
+          "#252521",
+          "#42433c",
+          "#61625a",
+          "#82837a",
+          "#a5a69d",
+          "#c9cac3",
+          "#eeefe9"
+        ]
+      },
+      "night-rule-strong": {
+        "role": "neutral",
+        "displayName": "Bark Rule",
+        "canonical": "oklch(34.8% 0.015 112.3)",
+        "purpose": "Dark-theme stronger borders: terminal frame, ghost button, hover.",
+        "tonalRamp": [
+          "#0b0b08",
+          "#252621",
+          "#42433c",
+          "#61625a",
+          "#828379",
+          "#a5a69d",
+          "#c9cac2",
+          "#eeefe9"
+        ]
+      },
+      "night-panel": {
+        "role": "neutral",
+        "displayName": "Shade Panel",
+        "canonical": "oklch(18.4% 0.006 122.0)",
+        "purpose": "Dark-theme raised tone: big feature card viz pane, row hover.",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252523",
+          "#414240",
+          "#61625e",
+          "#82837f",
+          "#a4a5a2",
+          "#c8c9c6",
+          "#eeefec"
+        ]
+      },
+      "night-terminal": {
+        "role": "neutral",
+        "displayName": "Terminal Black",
+        "canonical": "oklch(17.1% 0.006 122.1)",
+        "purpose": "Dark-theme terminal and code block background.",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252523",
+          "#414240",
+          "#61625e",
+          "#81837f",
+          "#a4a5a2",
+          "#c8c9c6",
+          "#eeefec"
+        ]
+      },
+      "sprout-green": {
+        "role": "primary",
+        "displayName": "Sprout Green",
+        "canonical": "oklch(84.1% 0.130 140.8)",
+        "purpose": "Dark-theme accent and success: primary button, active tab, prompt $, ✓ marks, h1 highlight.",
+        "tonalRamp": [
+          "#011000",
+          "#0d2d07",
+          "#234e1b",
+          "#3a7031",
+          "#549548",
+          "#7eb675",
+          "#a9d8a1",
+          "#d5fbcf"
+        ]
+      },
+      "night-warn": {
+        "role": "secondary",
+        "displayName": "Amber Signal",
+        "canonical": "oklch(80.4% 0.124 80.7)",
+        "purpose": "Dark-theme warnings, numbers in terminal output, dirty states.",
+        "tonalRamp": [
+          "#120900",
+          "#322200",
+          "#563d06",
+          "#7e5a0b",
+          "#a8790c",
+          "#c79e54",
+          "#e6c488",
+          "#feecce"
+        ]
+      },
+      "night-bad": {
+        "role": "tertiary",
+        "displayName": "Rust Signal",
+        "canonical": "oklch(69.9% 0.142 28.5)",
+        "purpose": "Dark-theme failures: ✕ marks in the before column.",
+        "tonalRamp": [
+          "#1e0100",
+          "#44110c",
+          "#6e2821",
+          "#9b4137",
+          "#c95c50",
+          "#e6877a",
+          "#ffb3a8",
+          "#fee9e5"
+        ]
+      },
+      "night-string": {
+        "role": "secondary",
+        "displayName": "Straw String",
+        "canonical": "oklch(83.5% 0.083 95.6)",
+        "purpose": "Dark-theme quoted strings in terminal output.",
+        "tonalRamp": [
+          "#0f0b00",
+          "#2c2506",
+          "#4c4219",
+          "#6e612e",
+          "#918246",
+          "#b2a572",
+          "#d4ca9f",
+          "#f7efcd"
+        ]
+      },
+      "day-paper": {
+        "role": "neutral",
+        "displayName": "Day Paper",
+        "canonical": "oklch(95.2% 0.012 91.5)",
+        "purpose": "Light-theme page background.",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262521",
+          "#44423d",
+          "#63615a",
+          "#85827a",
+          "#a7a59e",
+          "#cbc9c3",
+          "#f0eee9"
+        ]
+      },
+      "day-ink": {
+        "role": "neutral",
+        "displayName": "Loam Ink",
+        "canonical": "oklch(22.4% 0.008 118.4)",
+        "purpose": "Light-theme primary text.",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252523",
+          "#42423f",
+          "#61625e",
+          "#82837e",
+          "#a4a6a1",
+          "#c9cac6",
+          "#eeefec"
+        ]
+      },
+      "day-ink-muted": {
+        "role": "neutral",
+        "displayName": "Slate Ink",
+        "canonical": "oklch(39.1% 0.012 113.5)",
+        "purpose": "Light-theme secondary text.",
+        "tonalRamp": [
+          "#0b0b09",
+          "#252522",
+          "#42423e",
+          "#61625c",
+          "#82837b",
+          "#a5a69f",
+          "#c9cac4",
+          "#eeefea"
+        ]
+      },
+      "day-ink-faint": {
+        "role": "neutral",
+        "displayName": "Pebble Ink",
+        "canonical": "oklch(49.5% 0.013 101.0)",
+        "purpose": "Light-theme labels and terminal comments.",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262521",
+          "#43423d",
+          "#62615b",
+          "#84837a",
+          "#a6a59e",
+          "#cac9c3",
+          "#efefea"
+        ]
+      },
+      "day-rule": {
+        "role": "neutral",
+        "displayName": "Linen Rule",
+        "canonical": "oklch(87.3% 0.018 92.7)",
+        "purpose": "Light-theme default rules and borders.",
+        "tonalRamp": [
+          "#0c0b08",
+          "#272520",
+          "#44423a",
+          "#646157",
+          "#868276",
+          "#a8a59b",
+          "#ccc9c0",
+          "#f1eee7"
+        ]
+      },
+      "day-rule-strong": {
+        "role": "neutral",
+        "displayName": "Twine Rule",
+        "canonical": "oklch(77.2% 0.021 94.6)",
+        "purpose": "Light-theme stronger borders.",
+        "tonalRamp": [
+          "#0c0b07",
+          "#27251f",
+          "#444239",
+          "#646156",
+          "#868274",
+          "#a8a599",
+          "#ccc9bf",
+          "#f1eee6"
+        ]
+      },
+      "day-panel": {
+        "role": "neutral",
+        "displayName": "Day Panel",
+        "canonical": "oklch(92.8% 0.015 90.2)",
+        "purpose": "Light-theme raised tone and terminal background.",
+        "tonalRamp": [
+          "#0c0b08",
+          "#272520",
+          "#44423c",
+          "#646159",
+          "#868278",
+          "#a8a59c",
+          "#ccc9c2",
+          "#f0eee8"
+        ]
+      },
+      "day-terminal-bar": {
+        "role": "neutral",
+        "displayName": "Day Tab Bar",
+        "canonical": "oklch(90.7% 0.017 91.6)",
+        "purpose": "Light-theme terminal tab bar.",
+        "tonalRamp": [
+          "#0c0b08",
+          "#272520",
+          "#44423b",
+          "#646158",
+          "#868277",
+          "#a8a59b",
+          "#ccc9c1",
+          "#f1eee8"
+        ]
+      },
+      "sprout-green-deep": {
+        "role": "primary",
+        "displayName": "Deep Sprout",
+        "canonical": "oklch(48.3% 0.120 147.0)",
+        "purpose": "Light-theme accent and success; same roles as Sprout Green.",
+        "tonalRamp": [
+          "#001002",
+          "#082d10",
+          "#1d4e25",
+          "#33713d",
+          "#4c9557",
+          "#79b680",
+          "#a6d8aa",
+          "#d3fbd6"
+        ]
+      },
+      "day-warn": {
+        "role": "secondary",
+        "displayName": "Day Amber",
+        "canonical": "oklch(50.1% 0.105 64.6)",
+        "purpose": "Light-theme warnings and numbers.",
+        "tonalRamp": [
+          "#150800",
+          "#381e00",
+          "#5d380f",
+          "#845523",
+          "#ad7439",
+          "#cc9a69",
+          "#ebc098",
+          "#feebd9"
+        ]
+      },
+      "day-bad": {
+        "role": "tertiary",
+        "displayName": "Day Rust",
+        "canonical": "oklch(52.2% 0.157 30.3)",
+        "purpose": "Light-theme failures.",
+        "tonalRamp": [
+          "#1e0000",
+          "#470d07",
+          "#72241a",
+          "#a03c2f",
+          "#cf5746",
+          "#ec8372",
+          "#fcb5a8",
+          "#ffe9e5"
+        ]
+      },
+      "day-string": {
+        "role": "secondary",
+        "displayName": "Day Straw",
+        "canonical": "oklch(47.1% 0.089 94.8)",
+        "purpose": "Light-theme quoted strings.",
+        "tonalRamp": [
+          "#0f0b00",
+          "#2d2403",
+          "#4d4115",
+          "#6f6129",
+          "#938240",
+          "#b4a56e",
+          "#d6c99c",
+          "#f8efca"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero headline only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card and command-group headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text."
+      },
+      "body-lede": {
+        "displayName": "Lede",
+        "purpose": "Hero lede, 34em measure."
+      },
+      "terminal": {
+        "displayName": "Terminal",
+        "purpose": "Terminal panes and code blocks."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase kickers, meta keys, tabs."
+      },
+      "title-lg": {
+        "displayName": "Title large",
+        "purpose": "Wide feature card heading."
+      },
+      "title-md": {
+        "displayName": "Title medium",
+        "purpose": "Install card headings."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Footer text and command-group subtitles."
+      },
+      "label-tab": {
+        "displayName": "Label tab",
+        "purpose": "Terminal tabs and the release eyebrow."
+      },
+      "label-xs": {
+        "displayName": "Label extra-small",
+        "purpose": "Install labels and the copy button."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "press",
+        "value": "transform .08s",
+        "purpose": "Buttons move down 1px on press."
+      },
+      {
+        "name": "state",
+        "value": ".15s",
+        "purpose": "Border, color, and background changes on hover."
+      },
+      {
+        "name": "fadeup",
+        "value": ".3s ease, translateY(4px) to 0",
+        "purpose": "Terminal pane and feature panel switches."
+      },
+      {
+        "name": "reveal",
+        "value": ".6s ease, translateY(10px) to 0",
+        "purpose": "Section reveal on scroll via IntersectionObserver."
+      },
+      {
+        "name": "theme-switch",
+        "value": "view transition .35s",
+        "purpose": "Dark/light toggle when the View Transitions API is available."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "980px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      }
+    ],
+    "translucency": [
+      {
+        "name": "nav",
+        "value": "background: color-mix(in oklab, var(--bg) 86%, transparent); backdrop-filter: blur(10px)",
+        "purpose": "Sticky nav, the only translucent layer."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main call to action; label in literal brackets.",
+      "html": "<a class=\"ds-btn-pri\" href=\"#\">Install Grove</a>",
+      "css": ".ds-btn-pri{display:inline-flex;align-items:center;padding:11px 18px;font-family:var(--mono,\"JetBrains Mono\",monospace);font-size:.95rem;font-weight:700;background:var(--accent,#9be08f);color:var(--on-accent,#0c0d0b);border:1px solid transparent;border-radius:0;text-decoration:none;cursor:pointer;transition:transform .08s,filter .15s}.ds-btn-pri::before{content:\"[ \"}.ds-btn-pri::after{content:\" ]\"}.ds-btn-pri:hover{filter:brightness(1.08)}.ds-btn-pri:active{transform:translateY(1px)}.ds-btn-pri:focus-visible{outline:2px solid var(--accent,#9be08f);outline-offset:2px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary action with a dashed border.",
+      "html": "<a class=\"ds-btn-ghost\" href=\"#\">Star on GitHub</a>",
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;padding:11px 18px;font-family:var(--mono,\"JetBrains Mono\",monospace);font-size:.95rem;font-weight:700;background:transparent;color:var(--ink,#e8e6df);border:1px dashed var(--rule-2,#3a3b32);border-radius:0;text-decoration:none;cursor:pointer;transition:transform .08s}.ds-btn-ghost:active{transform:translateY(1px)}.ds-btn-ghost:focus-visible{outline:2px solid var(--accent,#9be08f);outline-offset:2px}"
+    },
+    {
+      "name": "Terminal",
+      "kind": "custom",
+      "refersTo": "terminal",
+      "description": "Signature component: tabbed real Grove output.",
+      "html": "<div class=\"ds-term\"><div class=\"ds-term-bar\"><button class=\"ds-tt on\">create</button><button class=\"ds-tt\">list</button></div><pre class=\"ds-tp\"><span class=\"p\">$</span> grove create <span class=\"s\">feature/auth</span>\n<span class=\"m\">Creating worktree for \"feature/auth\"</span>\n  <span class=\"ok\">✓</span> git worktree created\nWorktree <span class=\"s\">\"auth\"</span> ready (port <span class=\"n\">3487</span>).</pre></div>",
+      "css": ".ds-term{background:var(--term-bg,#0f100d);border:1px solid var(--rule-2,#3a3b32);border-radius:0;font-family:var(--mono,\"JetBrains Mono\",monospace)}.ds-term-bar{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--rule,#26271f);background:var(--term-bar,#0c0d0b)}.ds-tt{background:none;border:0;border-bottom:2px solid transparent;color:var(--term-dim,#817f77);font:inherit;font-size:.78rem;padding:11px 12px 9px;cursor:pointer}.ds-tt:hover{color:var(--term-ink,#e8e6df)}.ds-tt.on{color:var(--term-ink,#e8e6df);border-bottom-color:var(--accent,#9be08f)}.ds-tt:focus-visible{outline:2px solid var(--accent,#9be08f)}.ds-tp{margin:0;padding:18px 20px;font-size:.82rem;line-height:1.75;color:var(--term-ink,#e8e6df);white-space:pre;overflow-x:auto}.ds-tp .p,.ds-tp .ok{color:var(--ok,#9be08f)}.ds-tp .m{color:var(--term-dim,#817f77)}.ds-tp .s{color:var(--str,#d9c98a)}.ds-tp .n{color:var(--num,#e8b65a)}"
+    },
+    {
+      "name": "Feature Tab",
+      "kind": "chip",
+      "refersTo": "feature-tab",
+      "description": "Filter chip with a count; active fills green.",
+      "html": "<button class=\"ds-ft\">Daily <b>07</b></button><button class=\"ds-ft on\">Setup <b>06</b></button>",
+      "css": ".ds-ft{display:inline-flex;align-items:center;gap:8px;margin-right:6px;background:transparent;border:1px solid var(--rule,#26271f);color:var(--ink-2,#b3b1a8);font-family:var(--mono,\"JetBrains Mono\",monospace);font-size:.84rem;padding:8px 14px;border-radius:0;cursor:pointer;transition:background .15s,color .15s,border-color .15s}.ds-ft b{font-size:.72rem;font-weight:400;color:var(--ink-3,#817f77)}.ds-ft:hover{color:var(--ink,#e8e6df);border-color:var(--rule-2,#3a3b32)}.ds-ft.on{background:var(--accent,#9be08f);border-color:var(--accent,#9be08f);color:var(--on-accent,#0c0d0b)}.ds-ft.on::before{content:\"▸\"}.ds-ft.on b{color:inherit}.ds-ft:focus-visible{outline:2px solid var(--accent,#9be08f);outline-offset:2px}"
+    },
+    {
+      "name": "Feature Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Dashed card with a > prompt title; solid green on hover.",
+      "html": "<div class=\"ds-card\"><h3>Per-worktree ports</h3><p>Every worktree gets a saved port, starting from a hash of its alias.</p></div>",
+      "css": ".ds-card{border:1px dashed var(--rule,#26271f);border-radius:0;padding:22px;background:transparent;font-family:var(--mono,\"JetBrains Mono\",monospace);transition:border-color .15s}.ds-card:hover{border-style:solid;border-color:var(--accent,#9be08f)}.ds-card h3{margin:0 0 8px;font-size:1.02rem;font-weight:700;letter-spacing:-.02em;color:var(--ink,#e8e6df)}.ds-card h3::before{content:\"> \";color:var(--accent,#9be08f)}.ds-card p{margin:0;font-size:.93rem;line-height:1.65;color:var(--ink-2,#b3b1a8)}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "nav",
+      "description": "Sticky blurred bar with wordmark, links, and square theme toggle.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-brand\" href=\"#\">grove</a><span class=\"ds-links\"><a href=\"#\">Features</a><a href=\"#\">Install</a><button class=\"ds-tog\" aria-label=\"Toggle theme\">◐</button></span></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;justify-content:space-between;height:60px;padding:0 28px;font-family:var(--mono,\"JetBrains Mono\",monospace);background:color-mix(in oklab,var(--bg,#0c0d0b) 86%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--rule,#26271f)}.ds-brand{color:var(--ink,#e8e6df);font-weight:700;text-decoration:none}.ds-links{display:flex;align-items:center;gap:22px}.ds-links a{color:var(--ink-2,#b3b1a8);font-size:.92rem;text-decoration:none}.ds-links a:hover{color:var(--ink,#e8e6df)}.ds-links a:focus-visible,.ds-tog:focus-visible{outline:2px solid var(--accent,#9be08f);outline-offset:2px}.ds-tog{width:34px;height:34px;background:transparent;border:1px solid var(--rule,#26271f);color:var(--ink-2,#b3b1a8);border-radius:0;cursor:pointer}.ds-tog:hover{color:var(--ink,#e8e6df);border-color:var(--rule-2,#3a3b32)}"
+    },
+    {
+      "name": "Recommended Tag",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "The only pill shape; marks the recommended install method.",
+      "html": "<span class=\"ds-tag\">recommended</span>",
+      "css": ".ds-tag{font-family:var(--mono,\"JetBrains Mono\",monospace);font-size:.72rem;padding:2px 8px;border:1px solid color-mix(in oklab,var(--ok,#9be08f) 40%,var(--rule,#26271f));color:var(--ok,#9be08f);border-radius:999px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Night Terminal",
+    "overview": "The page reads as one long, well-lit terminal session. Real Grove output is the hero: the first thing a visitor sees is a command and what it printed, not an illustration of it. Everything else, from headings to buttons to section markers, is set in the same monospace face and looks typed rather than drawn.\n\nDensity is moderate and even. Content sits in a 1160px column with generous section breaks (96px), and each section opens with a `§` kicker, a short headline, and one sentence of support. Depth is flat. Structure comes from 1px rules, and the switch between dashed and solid borders carries state: dashed is at rest, solid is chosen or hovered.\n\nDark is the default theme and the reference. The light theme is a warm paper counterpart with the same roles, toggled from the nav and stored in `localStorage` (`grove-theme`). This system rejects SaaS gradients and glows, stylized mock screenshots, and any second typeface.",
+    "keyCharacteristics": [
+      "One typeface, JetBrains Mono, for every role.",
+      "Square corners everywhere (`--r: 0px`); the install tag pill is the only exception.",
+      "One green accent, used for action, selection, and success.",
+      "Terminal blocks show real Grove commands and output.",
+      "Flat surfaces; the sticky nav's backdrop blur is the one translucency.",
+      "Typographic ornaments instead of icons: `§`, `[ ]`, `>`, `[01]`, `✓`, `✕`."
+    ],
+    "rules": [
+      {
+        "name": "The One Green Rule",
+        "body": "Green means action, selection, or success. Do not use it for decoration, and do not add a second accent hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Signal Colors Stay in the Terminal Rule",
+        "body": "Amber, straw, and rust color terminal output and status marks. They never fill buttons, cards, or backgrounds.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Face Rule",
+        "body": "Every glyph on the page is JetBrains Mono. Emphasis is weight or the accent color; `em` is upright and green, never italic.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Shadow Rule",
+        "body": "Do not add `box-shadow` or glows. To lift something, give it a solid border, the stronger rule color, or the `--surface-2` tone.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use JetBrains Mono for every element.",
+      "Do keep every corner at `0px` through `var(--r)`; the install tag pill is the only exception.",
+      "Do show real Grove commands and output in terminal blocks, colored with the terminal roles.",
+      "Do use dashed borders at rest and solid borders for chosen or hovered elements.",
+      "Do define every new color for both `data-theme=\"dark\"` and `data-theme=\"light\"` and reference it through a role variable.",
+      "Do respect `prefers-reduced-motion`: smooth scroll, fades, and reveals turn off there."
+    ],
+    "donts": [
+      "Don't use gradients, glows, blurred blobs, or rounded glass cards.",
+      "Don't show stylized mock screenshots or invented output.",
+      "Don't add a second typeface, italic emphasis, or an icon set; use typographic marks (`§`, `[ ]`, `>`, `✓`, `✕`).",
+      "Don't add box shadows; the nav blur is the only translucent layer.",
+      "Don't use green for decoration or add another accent hue."
+    ]
+  }
+}

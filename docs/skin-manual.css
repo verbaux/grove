@@ -1,6 +1,6 @@
 :root{--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--body:var(--mono);--r:0px}
-:root[data-theme="dark"]{--bg:#0c0d0b;--ink:#e8e6df;--ink-2:#b3b1a8;--ink-3:#7c7a72;--rule:#26271f;--rule-2:#3a3b32;--surface:transparent;--surface-2:#121310;--accent:#9be08f;--on-accent:#0c0d0b;--ok:#9be08f;--warn:#e8b65a;--bad:#e9786a;--str:#d9c98a;--num:#e8b65a;--term-bg:#0f100d;--term-bar:#0c0d0b;--term-ink:#e8e6df;--term-dim:#7c7a72}
-:root[data-theme="light"]{--bg:#f2efe6;--ink:#1b1c18;--ink-2:#45463f;--ink-3:#77766d;--rule:#d9d5c8;--rule-2:#b9b5a6;--surface:transparent;--surface-2:#ebe7dc;--accent:#2f7a3c;--on-accent:#f2efe6;--ok:#2f7a3c;--warn:#9a5d12;--bad:#b23b2c;--str:#6b5a12;--num:#9a5d12;--term-bg:#ebe7dc;--term-bar:#e4e0d4;--term-ink:#1b1c18;--term-dim:#77766d}
+:root[data-theme="dark"]{--bg:#0c0d0b;--ink:#e8e6df;--ink-2:#b3b1a8;--ink-3:#817f77;--rule:#26271f;--rule-2:#3a3b32;--surface:transparent;--surface-2:#121310;--accent:#9be08f;--on-accent:#0c0d0b;--ok:#9be08f;--warn:#e8b65a;--bad:#e9786a;--str:#d9c98a;--num:#e8b65a;--term-bg:#0f100d;--term-bar:#0c0d0b;--term-ink:#e8e6df;--term-dim:#817f77}
+:root[data-theme="light"]{--bg:#f2efe6;--ink:#1b1c18;--ink-2:#45463f;--ink-3:#63625a;--rule:#d9d5c8;--rule-2:#b9b5a6;--surface:transparent;--surface-2:#ebe7dc;--accent:#247033;--on-accent:#f2efe6;--ok:#247033;--warn:#8c5513;--bad:#b23b2c;--str:#6b5a12;--num:#8c5513;--term-bg:#ebe7dc;--term-bar:#e4e0d4;--term-ink:#1b1c18;--term-dim:#63625a}
 body{font-size:15px;line-height:1.65}
 h1{font-size:clamp(2.1rem,4.4vw,3.3rem);font-weight:700;line-height:1.08;letter-spacing:-.04em}
 h2{font-size:clamp(1.6rem,3vw,2.3rem);font-weight:700;letter-spacing:-.035em;line-height:1.15}
@@ -25,7 +25,7 @@ code{font-size:1em;color:var(--ink)}
 .ft.on::before{content:"▸"}
 .sec{border-top-style:dashed}
 .sec-head h2::after{content:"";display:block;width:48px;height:3px;background:var(--accent);margin-top:18px}
-.grp h4{font-size:1rem}.grp .chev{font-weight:700;color:var(--accent)}
+.grp h3{font-size:1rem}.grp .chev{font-weight:700;color:var(--accent)}
 .rows{border-style:dashed}.rows li{border-top-style:dashed}
 .msg.u{background:var(--accent);color:var(--on-accent)}
 .chat{border-style:solid}
