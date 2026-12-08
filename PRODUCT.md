@@ -36,7 +36,7 @@ Grove is a CLI that creates and manages git worktrees and does the setup work th
 - Platforms: darwin and linux, amd64 and arm64. MIT license.
 - The project site is plain static HTML and CSS in `docs/` (`index.html`, `base.css`, `skin-manual.css`, `favicon.svg`), deployed by `.github/workflows/deploy-site.yml` over rsync. The release workflow rewrites the `data-version` span and the CSS `?v=` query strings, so those markers must survive edits.
 - Terminology: worktree, alias, orphan, managed worktree, protected, detached, port range, named ports, hooks (`afterCreate`, `before.*`/`after.*`), sync, drift.
-- Behavior claims on any page must match `README.md`, `CHANGELOG.md`, and `AGENTS.md`; the code is the source of truth.
+- Behavior claims on any page must match `README.md`, `CHANGELOG.md`, `AGENTS.md`, and `BEHAVIOR.md`; the code is the source of truth.
 
 ## Brand Commitments
 
