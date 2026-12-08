@@ -417,13 +417,9 @@ func branchAlias(branch string) string {
 	return parts[len(parts)-1]
 }
 
-// runShell runs a command string in the given directory.
+// runShellIO runs a command string in the given directory.
 // Uses "sh -c" so the string can include pipes, env vars, etc.
 // extraEnv is appended to os.Environ so callers can expose additional variables.
-func runShell(command, dir string, extraEnv []string) error {
-	return runShellIO(command, dir, extraEnv, os.Stdout, os.Stderr)
-}
-
 func runShellIO(command, dir string, extraEnv []string, stdout, stderr io.Writer) error {
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = dir
