@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -41,15 +42,18 @@ func init() {
 }
 
 type pruneCandidate struct {
-	Alias     string         `json:"alias"`
-	Branch    string         `json:"branch"`
-	Path      string         `json:"path"`
-	Port      int            `json:"-"`
-	Ports     map[string]int `json:"-"`
-	PR        int            `json:"-"`
-	Protected bool           `json:"protected,omitempty"`
-	Status    string         `json:"status"`
-	Reason    string         `json:"reason,omitempty"`
+	Alias  string         `json:"alias"`
+	Branch string         `json:"branch"`
+	Path   string         `json:"path"`
+	Port   int            `json:"-"`
+	Ports  map[string]int `json:"-"`
+	PR     int            `json:"-"`
+	// Commit is the branch tip that the merge check proved merged. It is
+	// empty in the --stale and --reviews modes.
+	Commit    string `json:"-"`
+	Protected bool   `json:"protected,omitempty"`
+	Status    string `json:"status"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 type pruneSkipped struct {
@@ -177,6 +181,7 @@ func runPrune(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		reason := ""
+		commit := ""
 		if pruneReviews {
 			reason = reviewReason(alias, entry)
 			if reason == "" {
@@ -188,7 +193,13 @@ func runPrune(cmd *cobra.Command, args []string) error {
 			}
 			reason = "no origin branch and no open PR"
 		} else {
-			isMerged, err := git.IsMerged(entry.Branch, base)
+			// Check one commit, so removal can confirm the branch has not moved.
+			tip, err := git.BranchCommit(entry.Branch)
+			if err != nil {
+				// A missing branch was never reported as merged.
+				continue
+			}
+			isMerged, err := git.IsMerged(tip, base)
 			if err != nil {
 				if pruneJSON {
 					skipped = append(skipped, pruneSkipped{Alias: alias, Branch: entry.Branch, Reason: err.Error()})
@@ -200,6 +211,7 @@ func runPrune(cmd *cobra.Command, args []string) error {
 			if !isMerged {
 				continue
 			}
+			commit = tip
 		}
 		if entry.Protected && !pruneIncludeProtected {
 			skipped = append(skipped, pruneSkipped{Alias: alias, Branch: entry.Branch, Reason: "protected"})
@@ -208,8 +220,15 @@ func runPrune(cmd *cobra.Command, args []string) error {
 			}
 			continue
 		}
+		if mismatch := checkedOutBranchMismatch(entry.Path, entry.Branch); mismatch != "" {
+			skipped = append(skipped, pruneSkipped{Alias: alias, Branch: entry.Branch, Reason: mismatch})
+			if !pruneJSON {
+				fmt.Fprintf(os.Stderr, "  skipping %s: %s\n", alias, mismatch)
+			}
+			continue
+		}
 		status := worktreeStatus(entry.Path)
-		merged = append(merged, pruneCandidate{Alias: alias, Branch: entry.Branch, Path: entry.Path, Port: entry.Port, Ports: entry.Ports, PR: entry.PR, Protected: entry.Protected, Status: status, Reason: reason})
+		merged = append(merged, pruneCandidate{Alias: alias, Branch: entry.Branch, Path: entry.Path, Port: entry.Port, Ports: entry.Ports, PR: entry.PR, Commit: commit, Protected: entry.Protected, Status: status, Reason: reason})
 		if hasUncommittedWork(status) {
 			dirty = append(dirty, fmt.Sprintf("  %s (%s)", alias, status))
 		}
@@ -309,9 +328,10 @@ func runPrune(cmd *cobra.Command, args []string) error {
 			Ports:            wt.Ports,
 			PR:               wt.PR,
 			IncludeProtected: pruneIncludeProtected,
+			Verify:           wt.verifyUnchanged,
 		}, force)
 		if ok && pruneDeleteBranch {
-			deleteBranchAfterRemoval(wt.Branch, defaultBranch, !keepUnmergedBranches)
+			deleteBranchAfterRemoval(wt.Branch, wt.Commit, defaultBranch, !keepUnmergedBranches)
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  failed to remove %q: %v\n", wt.Alias, err)
@@ -329,6 +349,46 @@ func runPrune(cmd *cobra.Command, args []string) error {
 
 	fmt.Printf("\nRemoved %d of %d %s worktree(s).\n", removed, len(merged), worktreeKind)
 	return newBatchRemovalError(removalFailures)
+}
+
+// checkedOutBranchMismatch returns why the worktree at path no longer holds
+// branch, such as after git switch, or "" when it does. A missing path has
+// nothing checked out and returns "".
+func checkedOutBranchMismatch(path, branch string) string {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return ""
+	}
+	actual, err := git.CurrentBranch(path)
+	if err != nil {
+		return fmt.Sprintf("could not read the checked-out branch: %v", err)
+	}
+	if actual == "" {
+		return fmt.Sprintf("HEAD is detached, but state records branch %s", branch)
+	}
+	if actual != branch {
+		return fmt.Sprintf("branch %s is checked out, but state records %s", actual, branch)
+	}
+	return ""
+}
+
+// verifyUnchanged returns an error when the worktree no longer holds the
+// candidate's branch, or when a merged candidate's branch moved past the
+// commit that the merge check proved merged.
+func (c pruneCandidate) verifyUnchanged() error {
+	if mismatch := checkedOutBranchMismatch(c.Path, c.Branch); mismatch != "" {
+		return fmt.Errorf("worktree %q changed before removal: %s", c.Alias, mismatch)
+	}
+	if c.Commit == "" {
+		return nil
+	}
+	tip, err := git.BranchCommit(c.Branch)
+	if err != nil {
+		return fmt.Errorf("worktree %q: %w", c.Alias, err)
+	}
+	if tip != c.Commit {
+		return fmt.Errorf("worktree %q changed before removal: branch %s moved from %s to %s after the merge check — rerun grove prune", c.Alias, c.Branch, c.Commit, tip)
+	}
+	return nil
 }
 
 // reviewReason explains why a worktree counts as created by grove review, or

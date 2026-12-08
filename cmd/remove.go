@@ -82,7 +82,7 @@ func runRemove(cmd *cobra.Command, args []string) error {
 	}
 	removed, err := removeResolvedWorktree(&ctx)
 	if removed && removeDeleteBranch {
-		result.BranchDeleted = deleteBranchAfterRemoval(ctx.target.Branch, defaultBranch, removeForce)
+		result.BranchDeleted = deleteBranchAfterRemoval(ctx.target.Branch, "", defaultBranch, removeForce)
 	}
 	// The worktree is gone even when a later step failed, so report it first.
 	if removed && removeJSON {
@@ -207,8 +207,10 @@ func removeOrphanTarget(target *resolvedWorktree, label string) (bool, error) {
 	return true, nil
 }
 
-// deleteBranchAfterRemoval reports whether it deleted the branch.
-func deleteBranchAfterRemoval(branch, defaultBranch string, force bool) bool {
+// deleteBranchAfterRemoval reports whether it deleted the branch. A non-empty
+// commit deletes the branch only while it still points there and no worktree
+// has it checked out; force is then ignored.
+func deleteBranchAfterRemoval(branch, commit, defaultBranch string, force bool) bool {
 	if branch == "" || strings.HasPrefix(branch, "(detached") {
 		fmt.Fprintf(os.Stderr, "  note: skipped branch deletion for %q (empty or detached branch)\n", branch)
 		return false
@@ -221,10 +223,25 @@ func deleteBranchAfterRemoval(branch, defaultBranch string, force bool) bool {
 		fmt.Fprintf(os.Stderr, "  note: branch %q no longer exists locally\n", branch)
 		return false
 	}
-	if err := git.DeleteBranch(branch, force); err != nil {
-		if errors.Is(err, git.ErrBranchNotMerged) {
+	var err error
+	if commit != "" {
+		err = git.DeleteBranchAt(branch, commit)
+	} else {
+		err = git.DeleteBranch(branch, force)
+	}
+	if errors.Is(err, git.ErrBranchConfigRemains) {
+		fmt.Fprintf(os.Stderr, "  warning: %v\n", err)
+		err = nil
+	}
+	if err != nil {
+		switch {
+		case errors.Is(err, git.ErrBranchMoved):
+			fmt.Fprintf(os.Stderr, "  warning: kept branch %q: it moved after the merge check (%v)\n", branch, err)
+		case errors.Is(err, git.ErrBranchCheckedOut):
+			fmt.Fprintf(os.Stderr, "  warning: kept branch %q: %v\n", branch, err)
+		case errors.Is(err, git.ErrBranchNotMerged):
 			fmt.Fprintf(os.Stderr, "  warning: kept branch %q: not fully merged — delete it with: git branch -D %s\n", branch, branch)
-		} else {
+		default:
 			fmt.Fprintf(os.Stderr, "  warning: could not delete branch %q: %v\n", branch, err)
 		}
 		return false
@@ -267,6 +284,10 @@ type managedRemoveTarget struct {
 	// PR is the pull request number from state; hooks get it as GROVE_PR.
 	PR               int
 	IncludeProtected bool
+	// Verify, when set, runs after the remove hooks and the state recheck,
+	// immediately before the worktree directory is deleted. An error keeps
+	// the worktree and its state entry.
+	Verify func() error
 }
 
 func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt managedRemoveTarget, force bool) (bool, error) {
@@ -315,6 +336,11 @@ func removeManagedWorktree(root string, cfg config.Config, s *state.State, wt ma
 
 	// Protection is rechecked immediately before deletion, but is not atomic with it.
 	if !pathMissing {
+		if wt.Verify != nil {
+			if err := wt.Verify(); err != nil {
+				return false, err
+			}
+		}
 		if err := removeGitWorktree(wt.Path, force); err != nil {
 			return false, err
 		}

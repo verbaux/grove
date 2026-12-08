@@ -414,3 +414,160 @@ func TestPruneUsesConfiguredBaseBranch(t *testing.T) {
 		t.Fatalf("--base should override config baseBranch: %+v", result)
 	}
 }
+
+// setupMergedPrune makes a worktree on branch, commits in it, merges it into
+// main, records it in state as alias, and sets prune flags for a real run
+// with --yes and --delete-branch.
+func setupMergedPrune(t *testing.T, cfg config.Config, alias, branch string) (repo, wtPath string) {
+	t.Helper()
+	repo = setupIntegrationRepo(t, cfg)
+	wtPath = filepath.Join(t.TempDir(), alias)
+	addWorktreeWithCommit(t, repo, branch, wtPath)
+	gitInRepo(t, repo, "merge", "--no-ff", branch, "-m", "merge "+branch)
+	s, err := state.Load(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add(alias, branch, wtPath, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Save(repo, s); err != nil {
+		t.Fatal(err)
+	}
+	pruneBase, pruneYes, pruneForce, pruneStale, pruneReviews = "", true, false, false, false
+	pruneDryRun, pruneJSON, pruneIncludeProtected, pruneDeleteBranch = false, false, false, true
+	t.Cleanup(func() {
+		pruneBase, pruneYes, pruneForce = "", false, false
+		pruneDryRun, pruneJSON, pruneIncludeProtected, pruneDeleteBranch = false, false, false, false
+	})
+	return repo, wtPath
+}
+
+func assertPruneKeptWorktree(t *testing.T, repo, alias, wtPath string) {
+	t.Helper()
+	if _, err := os.Stat(wtPath); err != nil {
+		t.Fatalf("worktree %s was removed: %v", wtPath, err)
+	}
+	s, err := state.Load(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.AliasExists(alias) {
+		t.Fatalf("state entry %q was removed", alias)
+	}
+}
+
+func TestPruneKeepsWorktreeWhenBranchMovesDuringBeforeRemove(t *testing.T) {
+	repo, wtPath := setupMergedPrune(t, config.Config{
+		Prefix:       "testproject",
+		BeforeRemove: config.Commands("git commit --allow-empty -m late-work"),
+	}, "moved", "moved-feat")
+
+	err := runPrune(pruneCmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "1 worktree removal failed") {
+		t.Fatalf("runPrune error = %v, want a removal failure", err)
+	}
+	assertPruneKeptWorktree(t, repo, "moved", wtPath)
+	if !git.LocalBranchExists("moved-feat") {
+		t.Fatal("branch with commits after the merge check was deleted")
+	}
+}
+
+func TestPruneDeleteBranchKeepsBranchMovedAfterRemoval(t *testing.T) {
+	_, wtPath := setupMergedPrune(t, config.Config{
+		Prefix:      "testproject",
+		AfterRemove: config.Commands("git update-ref refs/heads/late-feat $(git commit-tree -p late-feat -m late 'late-feat^{tree}')"),
+	}, "late", "late-feat")
+
+	if err := runPrune(pruneCmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(wtPath); !os.IsNotExist(err) {
+		t.Fatalf("merged worktree was not removed: %v", err)
+	}
+	if !git.LocalBranchExists("late-feat") {
+		t.Fatal("branch that moved after the merge check was deleted")
+	}
+}
+
+func TestPruneDeleteBranchKeepsBranchCheckedOutElsewhere(t *testing.T) {
+	otherPath := filepath.Join(t.TempDir(), "other")
+	repo, _ := setupMergedPrune(t, config.Config{
+		Prefix:      "testproject",
+		AfterRemove: config.Commands("git worktree add '" + otherPath + "' busy-feat"),
+	}, "busy", "busy-feat")
+	t.Cleanup(func() { gitInRepo(t, repo, "worktree", "remove", "--force", otherPath) })
+
+	if err := runPrune(pruneCmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !git.LocalBranchExists("busy-feat") {
+		t.Fatal("branch checked out in another worktree was deleted")
+	}
+}
+
+func TestPruneSkipsWorktreeSwitchedToAnotherBranch(t *testing.T) {
+	repo, wtPath := setupMergedPrune(t, config.Config{Prefix: "testproject"}, "switched", "switched-feat")
+	gitInRepo(t, wtPath, "switch", "-c", "new-work")
+	gitInRepo(t, wtPath, "commit", "--allow-empty", "-m", "unmerged work")
+
+	pruneDryRun, pruneJSON = true, true
+	out, err := captureStdout(t, func() error { return runPrune(pruneCmd, nil) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result pruneJSONResult
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if len(result.Candidates) != 0 || len(result.Skipped) != 1 || !strings.Contains(result.Skipped[0].Reason, "new-work") {
+		t.Fatalf("switched worktree must be skipped with a reason naming new-work, got %+v", result)
+	}
+
+	pruneDryRun, pruneJSON = false, false
+	if err := runPrune(pruneCmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertPruneKeptWorktree(t, repo, "switched", wtPath)
+}
+
+func TestPruneKeepsWorktreeSwitchedDuringBeforeRemove(t *testing.T) {
+	repo, wtPath := setupMergedPrune(t, config.Config{
+		Prefix:       "testproject",
+		BeforeRemove: config.Commands("git switch -c sneaky"),
+	}, "sneak", "sneak-feat")
+
+	err := runPrune(pruneCmd, nil)
+	if err == nil {
+		t.Fatal("expected a removal failure after the branch switch")
+	}
+	assertPruneKeptWorktree(t, repo, "sneak", wtPath)
+}
+
+func TestPruneDeleteBranchKeepsBranchRebasingElsewhere(t *testing.T) {
+	otherPath := filepath.Join(t.TempDir(), "other")
+	// The hook starts a rebase of the branch in another worktree that stops on
+	// a conflict, which leaves HEAD there detached.
+	hook := "git worktree add '" + otherPath + "' rb-feat && cd '" + otherPath + "'" +
+		" && git switch -q -c rb-conflict main^1 && echo other > rb-feat.txt" +
+		" && git add rb-feat.txt && git commit -q -m conflict && git switch -q rb-feat" +
+		" && { GIT_EDITOR=true git rebase rb-conflict || true; }"
+	repo, _ := setupMergedPrune(t, config.Config{
+		Prefix:      "testproject",
+		AfterRemove: config.Commands(hook),
+	}, "rb", "rb-feat")
+	t.Cleanup(func() {
+		gitInRepo(t, otherPath, "rebase", "--abort")
+		gitInRepo(t, repo, "worktree", "remove", "--force", otherPath)
+	})
+
+	if err := runPrune(pruneCmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".git", "worktrees", "other", "rebase-merge")); err != nil {
+		t.Fatalf("hook did not leave a rebase in progress: %v", err)
+	}
+	if !git.LocalBranchExists("rb-feat") {
+		t.Fatal("branch being rebased in another worktree was deleted")
+	}
+}

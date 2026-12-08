@@ -15,6 +15,9 @@ var ErrSubmoduleForceRequired = errors.New("worktree contains initialized or ret
 var ErrSubmoduleSafetyUnknown = errors.New("could not verify submodule removal safety — rerun with --force only if discarding possible local-only submodule data is acceptable")
 var ErrSubmoduleMoveUnsupported = errors.New("cannot move worktree with initialized or retained submodule data; deinitialize its submodules before moving it")
 var ErrBranchNotMerged = errors.New("branch is not fully merged")
+var ErrBranchMoved = errors.New("branch moved")
+var ErrBranchCheckedOut = errors.New("branch is checked out in a worktree")
+var ErrBranchConfigRemains = errors.New("branch deleted, but its config section remains")
 
 // run executes a git command and returns its stdout.
 // All git operations go through this — one place to debug if something breaks.
@@ -175,6 +178,111 @@ func DeleteBranch(branch string, force bool) error {
 		return fmt.Errorf("%w: %v", ErrBranchNotMerged, err)
 	}
 	return err
+}
+
+// DeleteBranchAt deletes a local branch only while it points at commit and no
+// worktree has it checked out, or is rebasing or bisecting it. It returns
+// ErrBranchMoved or ErrBranchCheckedOut and keeps the branch otherwise.
+// git update-ref does not check worktrees the way git branch -d does, so this
+// function checks them.
+func DeleteBranchAt(branch, commit string) error {
+	worktrees, err := ListWorktrees()
+	if err != nil {
+		return err
+	}
+	for _, wt := range worktrees {
+		if wt.Branch == branch {
+			return fmt.Errorf("%w: %s", ErrBranchCheckedOut, wt.Path)
+		}
+	}
+	if gitDir, err := gitDirBusyWithBranch(branch); err != nil {
+		return err
+	} else if gitDir != "" {
+		return fmt.Errorf("%w: a rebase or bisect of it is in progress (%s)", ErrBranchCheckedOut, gitDir)
+	}
+	ref := "refs/heads/" + branch
+	current, err := run("rev-parse", "--verify", ref)
+	if err != nil {
+		return err
+	}
+	if current != commit {
+		return fmt.Errorf("%w: %s is at %s, expected %s", ErrBranchMoved, branch, current, commit)
+	}
+	// The old value makes the deletion a compare-and-swap.
+	if _, err := run("update-ref", "-d", ref, commit); err != nil {
+		if now, revErr := run("rev-parse", "--verify", ref); revErr == nil && now != commit {
+			return fmt.Errorf("%w: %s is at %s, expected %s", ErrBranchMoved, branch, now, commit)
+		}
+		return err
+	}
+	// git branch -d also drops the branch's config section.
+	if _, err := run("config", "--remove-section", "branch."+branch); err != nil && !strings.Contains(err.Error(), "no such section") {
+		return fmt.Errorf("%w: %s: %w", ErrBranchConfigRemains, branch, err)
+	}
+	return nil
+}
+
+// gitDirBusyWithBranch returns the git directory of a worktree that is
+// rebasing or bisecting branch, or "". During a rebase stopped by a conflict
+// the worktree's HEAD is detached, so ListWorktrees does not name the branch.
+// It reads the same state files that git branch -d checks.
+func gitDirBusyWithBranch(branch string) (string, error) {
+	commonDir, err := run("rev-parse", "--git-common-dir")
+	if err != nil {
+		return "", err
+	}
+	if commonDir, err = filepath.Abs(commonDir); err != nil {
+		return "", err
+	}
+	gitDirs := []string{commonDir}
+	// ReadDir, not Glob: the path can contain glob metacharacters.
+	entries, err := os.ReadDir(filepath.Join(commonDir, "worktrees"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			gitDirs = append(gitDirs, filepath.Join(commonDir, "worktrees", entry.Name()))
+		}
+	}
+	for _, gitDir := range gitDirs {
+		for _, state := range []struct{ file, want string }{
+			{filepath.Join("rebase-merge", "head-name"), "refs/heads/" + branch},
+			{filepath.Join("rebase-apply", "head-name"), "refs/heads/" + branch},
+			{"BISECT_START", branch},
+		} {
+			data, err := os.ReadFile(filepath.Join(gitDir, state.file))
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+			if strings.TrimSpace(string(data)) == state.want {
+				return gitDir, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+// BranchCommit returns the commit that the local branch points to.
+func BranchCommit(branch string) (string, error) {
+	return run("rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
+}
+
+// CurrentBranch returns the branch checked out in the worktree at path, or ""
+// when its HEAD is detached.
+func CurrentBranch(path string) (string, error) {
+	out, err := run("-C", path, "rev-parse", "--symbolic-full-name", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	branch, ok := strings.CutPrefix(out, "refs/heads/")
+	if !ok {
+		return "", nil
+	}
+	return branch, nil
 }
 
 // RemoveWorktree removes a worktree by path.

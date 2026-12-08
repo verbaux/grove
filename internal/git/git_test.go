@@ -695,3 +695,76 @@ func TestPathPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteBranchAtKeepsBranchRebasingUnderGlobMetaPath(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(base, "repo[1]")
+	other := filepath.Join(base, "other")
+	run := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_EDITOR=true")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	if err := os.Mkdir(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run(repo, "init", "-b", "main")
+	run(repo, "config", "user.email", "test@test.com")
+	run(repo, "config", "user.name", "Test")
+	run(repo, "commit", "--allow-empty", "-m", "initial")
+	run(repo, "switch", "-c", "feat")
+	if err := os.WriteFile(filepath.Join(repo, "f.txt"), []byte("feat\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(repo, "add", "f.txt")
+	run(repo, "commit", "-m", "feat")
+	run(repo, "switch", "main")
+	if err := os.WriteFile(filepath.Join(repo, "f.txt"), []byte("main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(repo, "add", "f.txt")
+	run(repo, "commit", "-m", "main")
+	run(repo, "worktree", "add", other, "feat")
+	t.Cleanup(func() {
+		cmd := exec.Command("git", "worktree", "remove", "--force", other)
+		cmd.Dir = repo
+		_ = cmd.Run()
+	})
+	// The rebase stops on a conflict and leaves HEAD in other detached.
+	rebase := exec.Command("git", "rebase", "main")
+	rebase.Dir = other
+	if err := rebase.Run(); err == nil {
+		t.Fatal("expected the rebase to stop on a conflict")
+	}
+	t.Cleanup(func() {
+		cmd := exec.Command("git", "rebase", "--abort")
+		cmd.Dir = other
+		_ = cmd.Run()
+	})
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	commit, err := BranchCommit("feat")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := DeleteBranchAt("feat", commit); !errors.Is(err, ErrBranchCheckedOut) {
+		t.Fatalf("DeleteBranchAt error = %v, want ErrBranchCheckedOut", err)
+	}
+	if !LocalBranchExists("feat") {
+		t.Fatal("branch being rebased was deleted")
+	}
+}
