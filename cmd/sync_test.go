@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -458,6 +459,65 @@ func TestPrintSyncResultShowsDetachedMode(t *testing.T) {
 		t.Fatalf("sync output omitted detached mode: %q", out)
 	}
 }
+
+func TestSyncRetrySetsPortsInEnvFilesCopiedBeforeFailure(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read a file with mode 0000")
+	}
+	dir := setupIntegrationRepo(t, config.Config{
+		WorktreeDir: "../",
+		Prefix:      "testproject",
+		Symlink:     []string{},
+		PortEnv:     []string{"PORT"},
+	})
+	createName, createFrom, createDetach, createJSON = "ports-retry", "", false, false
+	t.Cleanup(func() { createName = "" })
+	if err := runCreate(createCmd, []string{"feature/ports-retry"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := s.Worktrees["ports-retry"]
+	t.Cleanup(func() { cleanupWorktree(t, dir, entry.Path) })
+	port := "PORT=" + strconv.Itoa(entry.Port)
+
+	// The walk copies .env, then fails on the unreadable b/.env.
+	writeFile(t, filepath.Join(dir, ".env"), "PORT=3000\n")
+	for _, sub := range []string{"b", "keep"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(dir, sub, ".env"), "PORT=3000\n")
+	}
+	unreadable := filepath.Join(dir, "b", ".env")
+	if err := os.Chmod(unreadable, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o600) })
+	if err := os.MkdirAll(filepath.Join(entry.Path, "keep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(entry.Path, "keep", ".env"), "PORT=4242\n")
+
+	syncHooks, syncJSON, syncDryRun, syncReattach = false, false, false, false
+	if _, err := captureStdout(t, func() error { return runSync(syncCmd, []string{"ports-retry"}) }); err == nil {
+		t.Fatal("expected sync to fail on the unreadable .env")
+	}
+	assertFileText(t, filepath.Join(entry.Path, ".env"), port)
+
+	if err := os.Chmod(unreadable, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := captureStdout(t, func() error { return runSync(syncCmd, []string{"ports-retry"}) }); err != nil {
+		t.Fatal(err)
+	}
+	assertFileText(t, filepath.Join(entry.Path, ".env"), port)
+	assertFileText(t, filepath.Join(entry.Path, "b", ".env"), port)
+	assertFileText(t, filepath.Join(entry.Path, "keep", ".env"), "PORT=4242")
+}
+
 func TestSyncFromLinkedWorktreeWithTrackedConfigUsesMainState(t *testing.T) {
 	dir := setupIntegrationRepo(t, config.Config{WorktreeDir: "../", Prefix: "testproject", Symlink: []string{}})
 	// -f: a global excludes file can ignore .groverc.json.

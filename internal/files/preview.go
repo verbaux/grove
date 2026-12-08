@@ -262,9 +262,18 @@ func (p *Preview) copyFile(src, dst string) error {
 	return nil
 }
 
-// CopyMissingEnvFiles returns the files CopyMissingEnvFiles would copy.
-func (p *Preview) CopyMissingEnvFiles(srcDir, dstDir string, filter EnvFilter) ([]string, error) {
-	return missingEnvFiles(p, srcDir, dstDir, filter, p.copyFile)
+// CopyMissingEnvFiles returns the files CopyMissingEnvFiles would copy. It
+// refuses an unsafe destination with the same error, and only reads the disk.
+func (p *Preview) CopyMissingEnvFiles(srcDir string, dst EnvDestination, filter EnvFilter) ([]string, error) {
+	if _, err := envDestPrefix(dst); err != nil {
+		return nil, err
+	}
+	return missingEnvFiles(p, srcDir, dst.Dir, filter, func(src, to string) error {
+		if err := ensureWithinRoot(dst.Top, to); err != nil {
+			return err
+		}
+		return p.copyFile(src, to)
+	})
 }
 
 // Symlink reports whether Symlink would create a link.

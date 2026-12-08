@@ -97,7 +97,7 @@ func TestCopyEnvFiles(t *testing.T) {
 	touch(t, src, ".env.local")
 	touch(t, src, "packages/api/.env")
 
-	copied, err := CopyEnvFiles(src, dst, EnvFilter{})
+	copied, err := CopyEnvFiles(src, EnvDestination{Top: dst, Dir: dst}, EnvFilter{})
 	if err != nil {
 		t.Fatal("CopyEnvFiles failed:", err)
 	}
@@ -128,7 +128,7 @@ func TestCopyMissingEnvFilesDoesNotOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	copied, err := CopyMissingEnvFiles(src, dst, EnvFilter{})
+	copied, err := CopyMissingEnvFiles(src, EnvDestination{Top: dst, Dir: dst}, EnvFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func TestCopyPreservesFileMode(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(envDst, ".env"), nil, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CopyEnvFiles(src, envDst, EnvFilter{}); err != nil {
+	if _, err := CopyEnvFiles(src, EnvDestination{Top: envDst, Dir: envDst}, EnvFilter{}); err != nil {
 		t.Fatal(err)
 	}
 	dirDst := filepath.Join(t.TempDir(), "copied")
@@ -588,5 +588,56 @@ func TestRepairBrokenSymlinkFollowsLinkAsOSDoes(t *testing.T) {
 				t.Fatalf("link = %q, %v; want %q", got, err, want)
 			}
 		})
+	}
+}
+
+func TestCopyEnvFilesRefusesSymlinkOutOfDestination(t *testing.T) {
+	src, dst, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	touch(t, src, "config/.env")
+	if err := os.Symlink(outside, filepath.Join(dst, "config")); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := CopyEnvFiles(src, EnvDestination{Top: dst, Dir: dst}, EnvFilter{})
+	if !errors.Is(err, ErrUnsafeEnvDestination) {
+		t.Fatalf("CopyEnvFiles error = %v, want ErrUnsafeEnvDestination", err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, ".env")); !os.IsNotExist(err) {
+		t.Fatalf("file written outside the destination: %v", err)
+	}
+}
+
+func TestCopyMissingEnvFilesRefusesDanglingSymlinkOutOfDestination(t *testing.T) {
+	src, dst, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	touch(t, src, ".env.local")
+	target := filepath.Join(outside, ".env.local")
+	if err := os.Symlink(target, filepath.Join(dst, ".env.local")); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := CopyMissingEnvFiles(src, EnvDestination{Top: dst, Dir: dst}, EnvFilter{})
+	if !errors.Is(err, ErrUnsafeEnvDestination) {
+		t.Fatalf("CopyMissingEnvFiles error = %v, want ErrUnsafeEnvDestination", err)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("file written outside the destination: %v", err)
+	}
+}
+
+func TestCopyEnvFilesFollowsSymlinkInsideDestination(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	touch(t, src, "config/.env")
+	if err := os.Mkdir(filepath.Join(dst, "real"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", filepath.Join(dst, "config")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := CopyEnvFiles(src, EnvDestination{Top: dst, Dir: dst}, EnvFilter{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "real", ".env")); err != nil {
+		t.Fatalf("copy did not reach the linked directory: %v", err)
 	}
 }

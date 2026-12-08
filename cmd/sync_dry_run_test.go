@@ -2,14 +2,17 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/verbaux/grove/internal/config"
+	"github.com/verbaux/grove/internal/files"
 	"github.com/verbaux/grove/internal/git"
 	"github.com/verbaux/grove/internal/state"
 )
@@ -524,5 +527,56 @@ func TestSyncDryRunTextListsPlannedWork(t *testing.T) {
 	plan, _ := assertDryRunMatchesSync(t, dir, "api", entry.Path, true)
 	if !reflect.DeepEqual(plan.SymlinksToCreate, []string{"node_modules"}) {
 		t.Fatalf("SymlinksToCreate = %v", plan.SymlinksToCreate)
+	}
+}
+
+func TestSyncDryRunRefusesDanglingEnvLinkLikeSync(t *testing.T) {
+	dir := setupIntegrationRepo(t, config.Config{WorktreeDir: "../", Prefix: "testproject", Symlink: []string{}})
+	createName, createFrom, createDetach, createJSON = "dangling-env", "", false, false
+	t.Cleanup(func() { createName = "" })
+	if err := runCreate(createCmd, []string{"feature/dangling-env"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := s.Worktrees["dangling-env"]
+	t.Cleanup(func() { cleanupWorktree(t, dir, entry.Path) })
+	if err := os.WriteFile(filepath.Join(dir, ".env.local"), []byte("PORT=3000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(entry.Path, ".env.local")
+	if err := os.Symlink(".env.missing", link); err != nil {
+		t.Fatal(err)
+	}
+	stateBefore, err := os.ReadFile(filepath.Join(dir, ".grove", "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	syncHooks, syncReattach, syncDryRun, syncJSON = false, false, true, true
+	t.Cleanup(func() { syncDryRun, syncJSON = false, false })
+	out, dryErr := captureStdout(t, func() error { return runSync(syncCmd, []string{"dangling-env"}) })
+	if !errors.Is(dryErr, files.ErrUnsafeEnvDestination) {
+		t.Fatalf("dry run error = %v, plan %s; want ErrUnsafeEnvDestination", dryErr, out)
+	}
+	if strings.TrimSpace(out) != "" {
+		t.Fatalf("dry run printed a plan despite the error: %s", out)
+	}
+	if target, err := os.Readlink(link); err != nil || target != ".env.missing" {
+		t.Fatalf("dry run changed the link: %q %v", target, err)
+	}
+	if _, err := os.Lstat(filepath.Join(entry.Path, ".env.missing")); !os.IsNotExist(err) {
+		t.Fatalf("dry run created the link target: %v", err)
+	}
+	if stateAfter, _ := os.ReadFile(filepath.Join(dir, ".grove", "state.json")); string(stateAfter) != string(stateBefore) {
+		t.Fatal("dry run changed state")
+	}
+
+	syncDryRun, syncJSON = false, false
+	_, realErr := captureStdout(t, func() error { return runSync(syncCmd, []string{"dangling-env"}) })
+	if realErr == nil || realErr.Error() != dryErr.Error() {
+		t.Fatalf("sync error = %v, dry run error = %v; want the same", realErr, dryErr)
 	}
 }

@@ -172,34 +172,6 @@ func markMatches(patterns []string, rel string, used map[string]bool) (bool, err
 	return matched, nil
 }
 
-// CopyEnvFiles copies the files FindEnvFiles selects from srcDir to dstDir,
-// preserving the directory structure.
-func CopyEnvFiles(srcDir, dstDir string, filter EnvFilter) ([]string, error) {
-	files, err := FindEnvFiles(srcDir, filter)
-	if err != nil {
-		return nil, err
-	}
-
-	var copied []string
-	for _, rel := range files {
-		src := filepath.Join(srcDir, rel)
-		dst := filepath.Join(dstDir, rel)
-
-		if err := copyFile(src, dst); err != nil {
-			return copied, err
-		}
-		copied = append(copied, rel)
-	}
-
-	return copied, nil
-}
-
-// CopyMissingEnvFiles copies the files FindEnvFiles selects that do not
-// already exist in dstDir. Existing destination files are left untouched.
-func CopyMissingEnvFiles(srcDir, dstDir string, filter EnvFilter) ([]string, error) {
-	return missingEnvFiles(diskView{}, srcDir, dstDir, filter, copyFile)
-}
-
 // missingEnvFiles calls copyEnv for each selected file that v lacks in dstDir.
 func missingEnvFiles(v view, srcDir, dstDir string, filter EnvFilter, copyEnv func(src, dst string) error) ([]string, error) {
 	files, err := FindEnvFiles(srcDir, filter)

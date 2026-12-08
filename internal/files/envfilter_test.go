@@ -88,7 +88,7 @@ func TestCopyMissingEnvFilesUsesFilter(t *testing.T) {
 	dst := t.TempDir()
 	filter := EnvFilter{Include: []string{"config/master.key"}, Exclude: []string{".env.production", "apps", "fixtures"}}
 
-	copied, err := CopyMissingEnvFiles(src, dst, filter)
+	copied, err := CopyMissingEnvFiles(src, EnvDestination{Top: dst, Dir: dst}, filter)
 	if err != nil {
 		t.Fatal(err)
 	}

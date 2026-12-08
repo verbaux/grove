@@ -123,7 +123,7 @@ func runSync(cmd *cobra.Command, args []string) error {
 
 // syncFiles performs the file steps of a sync, or predicts them.
 type syncFiles interface {
-	CopyMissingEnvFiles(srcDir, dstDir string, filter files.EnvFilter) ([]string, error)
+	CopyMissingEnvFiles(srcDir string, dst files.EnvDestination, filter files.EnvFilter) ([]string, error)
 	Symlink(srcDir, dstDir, name string) (bool, error)
 	Exists(path string) (bool, error)
 	CopyDir(src, dst string) (bool, error)
@@ -131,8 +131,8 @@ type syncFiles interface {
 
 type diskSyncFiles struct{}
 
-func (diskSyncFiles) CopyMissingEnvFiles(srcDir, dstDir string, filter files.EnvFilter) ([]string, error) {
-	return files.CopyMissingEnvFiles(srcDir, dstDir, filter)
+func (diskSyncFiles) CopyMissingEnvFiles(srcDir string, dst files.EnvDestination, filter files.EnvFilter) ([]string, error) {
+	return files.CopyMissingEnvFiles(srcDir, dst, filter)
 }
 
 func (diskSyncFiles) Symlink(srcDir, dstDir, name string) (bool, error) {
@@ -184,11 +184,12 @@ func applySyncFiles(root string, cfg config.Config, alias string, entry state.Wo
 	run.result.dir = run.dir
 	run.skipUnexpanded(symlinks.Warnings, copyDirs.Warnings, quiet)
 
-	copiedEnv, err := ops.CopyMissingEnvFiles(root, run.dir, envFilter(cfg))
+	envDst := files.EnvDestination{Top: entry.Path, Dir: run.dir, Vars: portEnvValues(cfg, entry.Port, entry.Ports)}
+	copiedEnv, err := ops.CopyMissingEnvFiles(root, envDst, envFilter(cfg))
+	run.result.CopiedEnv = append(run.result.CopiedEnv, copiedEnv...)
 	if err != nil {
 		return run.result, run.conflicts, err
 	}
-	run.result.CopiedEnv = copiedEnv
 
 	symlinkConflict, err := run.createSymlinks(symlinks.Paths)
 	if err != nil {
@@ -280,33 +281,12 @@ func (r *syncRun) copyDirs(names []string) error {
 	return nil
 }
 
-// setCopiedEnvPort applies portEnv and the variables of the named ports in
-// state to the .env files that this sync copied.
-// If that fails, it removes the copies: a later sync skips files that already
-// exist, so they would otherwise keep the port of the main worktree.
-func setCopiedEnvPort(cfg config.Config, dir string, port int, named map[string]int, copied []string) error {
-	err := setEnvVars(dir, copied, portEnvValues(cfg, port, named))
-	if err == nil {
-		return nil
-	}
-	errs := []error{fmt.Errorf("set port in .env files: %w", err)}
-	for _, rel := range copied {
-		if rmErr := os.Remove(filepath.Join(dir, rel)); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
-			errs = append(errs, rmErr)
-		}
-	}
-	return errors.Join(errs...)
-}
-
 func syncManagedWorktree(root string, cfg config.Config, s *state.State, alias string, entry state.WorktreeEntry, quiet, reattach bool) (syncResult, error) {
 	result, _, err := applySyncFiles(root, cfg, alias, entry, quiet, reattach, diskSyncFiles{})
 	if err != nil {
 		return result, err
 	}
 	dir := result.dir
-	if err := setCopiedEnvPort(cfg, dir, entry.Port, entry.Ports, result.CopiedEnv); err != nil {
-		return result, err
-	}
 
 	if syncHooks {
 		hookStdout := io.Writer(os.Stdout)

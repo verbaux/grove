@@ -237,7 +237,8 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		setupErr = err
 		return result, setupErr
 	}
-	copied, err := files.CopyEnvFiles(root, setupDir, envFilter(cfg))
+	envDst := files.EnvDestination{Top: worktreePath, Dir: setupDir, Vars: portEnvValues(cfg, port, named)}
+	copied, err := files.CopyEnvFiles(root, envDst, envFilter(cfg))
 	if err != nil {
 		setupErr = err
 		return result, setupErr
@@ -247,10 +248,6 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	}
 	if len(copied) > 0 && !quiet {
 		fmt.Printf("  ✓ copied %d .env file(s)\n", len(copied))
-	}
-	if err := setEnvVars(setupDir, copied, portEnvValues(cfg, port, named)); err != nil {
-		setupErr = fmt.Errorf("set port in .env files: %w", err)
-		return result, setupErr
 	}
 
 	if detach {

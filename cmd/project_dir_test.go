@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/verbaux/grove/internal/config"
+	"github.com/verbaux/grove/internal/files"
 	"github.com/verbaux/grove/internal/state"
 )
 
@@ -325,5 +327,30 @@ func TestHookCommandMissingDirRollsBackCreate(t *testing.T) {
 	}
 	if branchExistsIn(t, repo, "feature/miss") {
 		t.Error("rollback failed: branch created by create still exists")
+	}
+}
+
+func TestSubdirSyncRefusesProjectDirLinkedOutOfWorktree(t *testing.T) {
+	_, root := setupSubdirProject(t, config.Config{})
+	entry, _ := createSubdirWorktree(t, root, "web", false)
+	outside := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(outside, "web"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	apps := filepath.Join(entry.Path, "apps")
+	if err := os.RemoveAll(apps); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, apps); err != nil {
+		t.Fatal(err)
+	}
+
+	syncHooks, syncReattach, syncDryRun, syncJSON = false, false, false, false
+	_, err := captureStdout(t, func() error { return runSync(syncCmd, []string{"web"}) })
+	if !errors.Is(err, files.ErrUnsafeEnvDestination) {
+		t.Fatalf("sync error = %v, want ErrUnsafeEnvDestination", err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "web", ".env")); !os.IsNotExist(err) {
+		t.Fatalf(".env written outside the worktree: %v", err)
 	}
 }

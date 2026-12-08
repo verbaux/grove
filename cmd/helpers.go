@@ -65,9 +65,6 @@ func requireProjectDir(worktreePath, dir string) error {
 	return fmt.Errorf("worktree %s has no %s, the directory that holds %s", worktreePath, rel, config.FileName)
 }
 
-// setEnvVars is files.SetEnvVars; tests replace it to force a failure.
-var setEnvVars = files.SetEnvVars
-
 // envFilter returns the envInclude and envExclude patterns of cfg.
 func envFilter(cfg config.Config) files.EnvFilter {
 	return files.EnvFilter{Include: cfg.EnvInclude, Exclude: cfg.EnvExclude}

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -120,23 +119,23 @@ func TestExecLeavesInheritedComposeProjectWithoutOptIn(t *testing.T) {
 	}
 }
 
-func TestCreateRollsBackWhenSettingEnvPortFails(t *testing.T) {
+func TestCreateRollsBackWhenEnvCopyFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read a file with mode 0000")
+	}
 	dir := setupIntegrationRepo(t, config.Config{
 		WorktreeDir: "../",
 		Prefix:      "testproject",
 		Symlink:     []string{},
 		PortEnv:     []string{"PORT"},
 	})
-	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("PORT=3000\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("PORT=3000\n"), 0); err != nil {
 		t.Fatal(err)
 	}
-	orig := setEnvVars
-	setEnvVars = func(string, []string, map[string]string) error { return errors.New("boom") }
-	t.Cleanup(func() { setEnvVars = orig })
 	createName, createFrom, createDetach, createJSON = "", "", false, false
 
 	if err := runCreate(createCmd, []string{"feature/env-fail"}); err == nil {
-		t.Fatal("expected runCreate to fail when setting the port fails")
+		t.Fatal("expected runCreate to fail when copying .env fails")
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "testproject-env-fail")); !os.IsNotExist(err) {
 		t.Errorf("worktree directory still exists after rollback, stat err: %v", err)
@@ -189,22 +188,6 @@ func TestSyncSetsPortInCopiedEnvOnly(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(entry.Path, ".env.local")); string(got) != "PORT=1\n" {
 		t.Fatalf("existing .env.local = %q, want unchanged", got)
-	}
-}
-
-func TestSetCopiedEnvPortRemovesCopiesOnFailure(t *testing.T) {
-	wt := t.TempDir()
-	if err := os.WriteFile(filepath.Join(wt, ".env"), []byte("PORT=3000\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg := config.Config{PortEnv: []string{"PORT"}}
-
-	// The second file is missing, so the rewrite fails after the first succeeds.
-	if err := setCopiedEnvPort(cfg, wt, 4000, nil, []string{".env", ".env.missing"}); err == nil {
-		t.Fatal("expected an error")
-	}
-	if _, err := os.Stat(filepath.Join(wt, ".env")); !os.IsNotExist(err) {
-		t.Fatalf(".env should be removed so the next sync copies it again, stat err: %v", err)
 	}
 }
 
