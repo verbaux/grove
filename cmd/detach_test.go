@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -199,5 +200,271 @@ func TestIsSubdir(t *testing.T) {
 		if got := isSubdir(tt.child, parent); got != tt.want {
 			t.Errorf("isSubdir(%q, %q) = %v, want %v", tt.child, parent, got, tt.want)
 		}
+	}
+}
+
+func TestDetachCopyFailureKeepsSymlink(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read a file with mode 0000")
+	}
+	dir := setupIntegrationRepo(t, config.Config{
+		WorktreeDir: "../",
+		Prefix:      "testproject",
+		Symlink:     []string{"node_modules"},
+	})
+	if err := os.MkdirAll(filepath.Join(dir, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "node_modules", "a.js"), "ok\n")
+	unreadable := filepath.Join(dir, "node_modules", "z.js")
+	writeFile(t, unreadable, "secret\n")
+	if err := os.Chmod(unreadable, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o600) })
+
+	createName, createFrom, createDetach, createJSON = "detach-copy", "", false, false
+	t.Cleanup(func() { createName = "" })
+	if err := runCreate(createCmd, []string{"feature/detach-copy"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := s.Worktrees["detach-copy"]
+	t.Cleanup(func() {
+		_ = os.Chdir(dir)
+		cleanupWorktree(t, dir, entry.Path)
+	})
+	if err := os.Chdir(entry.Path); err != nil {
+		t.Fatal(err)
+	}
+	detachCopy = true
+	t.Cleanup(func() { detachCopy = false })
+
+	err = runDetach(detachCmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "detached mode was not recorded") {
+		t.Fatalf("runDetach error = %v, want a failure that records nothing", err)
+	}
+	info, err := os.Lstat(filepath.Join(entry.Path, "node_modules"))
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("node_modules is no longer a symlink: %v", err)
+	}
+	leftovers, err := filepath.Glob(filepath.Join(entry.Path, ".grove-detach-*"))
+	if err != nil || len(leftovers) != 0 {
+		t.Fatalf("staging directories left behind: %v %v", leftovers, err)
+	}
+	s, err = state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Worktrees["detach-copy"].Detached {
+		t.Fatal("failed copy recorded detached mode")
+	}
+}
+
+func TestDetachCopyReplacesSymlinkWithCopy(t *testing.T) {
+	dir := setupIntegrationRepo(t, config.Config{
+		WorktreeDir: "../",
+		Prefix:      "testproject",
+		Symlink:     []string{"node_modules"},
+	})
+	if err := os.MkdirAll(filepath.Join(dir, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "node_modules", "a.js"), "ok\n")
+	createName, createFrom, createDetach, createJSON = "detach-copied", "", false, false
+	t.Cleanup(func() { createName = "" })
+	if err := runCreate(createCmd, []string{"feature/detach-copied"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := s.Worktrees["detach-copied"]
+	t.Cleanup(func() {
+		_ = os.Chdir(dir)
+		cleanupWorktree(t, dir, entry.Path)
+	})
+	if err := os.Chdir(entry.Path); err != nil {
+		t.Fatal(err)
+	}
+	detachCopy = true
+	t.Cleanup(func() { detachCopy = false })
+
+	if err := runDetach(detachCmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(entry.Path, "node_modules"))
+	if err != nil || !info.IsDir() {
+		t.Fatalf("node_modules is not a copied directory: %v", err)
+	}
+	assertFileText(t, filepath.Join(entry.Path, "node_modules", "a.js"), "ok")
+	s, err = state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Worktrees["detach-copied"].Detached {
+		t.Fatal("detached mode was not recorded")
+	}
+}
+
+func TestDetachCopyMissingTargetKeepsSymlink(t *testing.T) {
+	dir := setupIntegrationRepo(t, config.Config{
+		WorktreeDir: "../",
+		Prefix:      "testproject",
+		Symlink:     []string{"node_modules"},
+	})
+	if err := os.MkdirAll(filepath.Join(dir, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	createName, createFrom, createDetach, createJSON = "detach-missing", "", false, false
+	t.Cleanup(func() { createName = "" })
+	if err := runCreate(createCmd, []string{"feature/detach-missing"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := s.Worktrees["detach-missing"]
+	t.Cleanup(func() {
+		_ = os.Chdir(dir)
+		cleanupWorktree(t, dir, entry.Path)
+	})
+	link := filepath.Join(entry.Path, "node_modules")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "gone"), link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(entry.Path); err != nil {
+		t.Fatal(err)
+	}
+	detachCopy = true
+	t.Cleanup(func() { detachCopy = false })
+
+	err = runDetach(detachCmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "detached mode was not recorded") {
+		t.Fatalf("runDetach error = %v, want a failure that records nothing", err)
+	}
+	info, err := os.Lstat(filepath.Join(entry.Path, "node_modules"))
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("node_modules symlink was removed: %v", err)
+	}
+	s, err = state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Worktrees["detach-missing"].Detached {
+		t.Fatal("detach with a missing target recorded detached mode")
+	}
+}
+
+// createDetachWorktree creates a managed worktree with the given symlink
+// config, runs prepare in the main checkout first, and changes into it.
+func createDetachWorktree(t *testing.T, alias string, symlink []string, prepare func(dir string)) (dir string, entry state.WorktreeEntry) {
+	t.Helper()
+	dir = setupIntegrationRepo(t, config.Config{WorktreeDir: "../", Prefix: "testproject", Symlink: symlink})
+	prepare(dir)
+	createName, createFrom, createDetach, createJSON = alias, "", false, false
+	t.Cleanup(func() { createName = "" })
+	if err := runCreate(createCmd, []string{"feature/" + alias}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry = s.Worktrees[alias]
+	t.Cleanup(func() {
+		_ = os.Chdir(dir)
+		cleanupWorktree(t, dir, entry.Path)
+	})
+	if err := os.Chdir(entry.Path); err != nil {
+		t.Fatal(err)
+	}
+	detachCopy = true
+	t.Cleanup(func() { detachCopy = false })
+	return dir, entry
+}
+
+func assertDetachFailedKeepingLink(t *testing.T, dir, alias, link string) {
+	t.Helper()
+	err := runDetach(detachCmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "detached mode was not recorded") {
+		t.Fatalf("runDetach error = %v, want a failure that records nothing", err)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("%s is no longer a symlink: %v", link, err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Worktrees[alias].Detached {
+		t.Fatal("failed detach recorded detached mode")
+	}
+}
+
+func TestDetachCopyKeepsLinkWhoseMainSourceIsGone(t *testing.T) {
+	dir, entry := createDetachWorktree(t, "gone-src", []string{"node_modules"}, func(dir string) {
+		if err := os.Mkdir(filepath.Join(dir, "node_modules"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := os.Remove(filepath.Join(dir, "node_modules")); err != nil {
+		t.Fatal(err)
+	}
+	assertDetachFailedKeepingLink(t, dir, "gone-src", filepath.Join(entry.Path, "node_modules"))
+}
+
+func TestDetachCopyKeepsGlobLinkWhoseMainSourceIsGone(t *testing.T) {
+	dir, entry := createDetachWorktree(t, "gone-glob", []string{"packages/*/node_modules"}, func(dir string) {
+		if err := os.MkdirAll(filepath.Join(dir, "packages", "ui", "node_modules"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := os.Remove(filepath.Join(dir, "packages", "ui", "node_modules")); err != nil {
+		t.Fatal(err)
+	}
+	assertDetachFailedKeepingLink(t, dir, "gone-glob", filepath.Join(entry.Path, "packages", "ui", "node_modules"))
+}
+
+func TestDetachCopyWithLinkMissingInBothCheckoutsRecordsDetached(t *testing.T) {
+	dir, _ := createDetachWorktree(t, "no-link", []string{"node_modules", "packages/*/node_modules"}, func(string) {})
+	if err := runDetach(detachCmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Worktrees["no-link"].Detached {
+		t.Fatal("detach without any link did not record detached mode")
+	}
+}
+
+func TestDetachCandidatesSkipsInvalidLiteralPaths(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "project")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{filepath.Join(dir, "node_modules"), filepath.Join(base, "outside")} {
+		if err := os.Symlink(filepath.Join(base, "missing"), link); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := detachCandidates(dir, []string{"./node_modules", "../outside", "node_modules"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"node_modules"}; !slices.Equal(got, want) {
+		t.Fatalf("detachCandidates = %q, want %q", got, want)
 	}
 }

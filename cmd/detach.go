@@ -1,9 +1,12 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -89,9 +92,13 @@ func runDetach(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	names, err := detachCandidates(setupDir, cfg.Symlink, symlinks.Paths)
+	if err != nil {
+		return err
+	}
 	removed := 0
 	removalFailures := 0
-	for _, name := range symlinks.Paths {
+	for _, name := range names {
 		link := filepath.Join(setupDir, name)
 		fi, err := os.Lstat(link)
 		if err != nil {
@@ -124,22 +131,22 @@ func runDetach(cmd *cobra.Command, args []string) error {
 			shouldCopy = strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes")
 		}
 
+		if shouldCopy {
+			if err := replaceLinkWithCopy(link, target); err != nil {
+				fmt.Printf("  ✗ failed to copy %s, kept the symlink: %v\n", name, err)
+				removalFailures++
+				continue
+			}
+			fmt.Printf("  ✓ copied %s\n", name)
+			fmt.Printf("  ✓ removed symlink %s\n", name)
+			removed++
+			continue
+		}
+
 		if err := os.Remove(link); err != nil {
 			fmt.Printf("  ✗ could not remove %s: %v\n", name, err)
 			removalFailures++
 			continue
-		}
-
-		if shouldCopy {
-			copied, err := files.CopyDir(target, link)
-			if err != nil {
-				fmt.Printf("  ✗ failed to copy %s: %v\n", name, err)
-				removed++
-				continue
-			}
-			if copied {
-				fmt.Printf("  ✓ copied %s\n", name)
-			}
 		}
 
 		fmt.Printf("  ✓ removed symlink %s\n", name)
@@ -164,6 +171,89 @@ func runDetach(cmd *cobra.Command, args []string) error {
 
 	fmt.Println()
 	fmt.Println("Worktree detached.")
+	return nil
+}
+
+// detachCandidates returns the expanded symlink paths plus the configured
+// links that exist only in the worktree's project directory dir. Expansion
+// reads the main checkout, so it skips a link whose source is gone there.
+func detachCandidates(dir string, patterns, expanded []string) ([]string, error) {
+	seen := make(map[string]bool, len(expanded))
+	names := append([]string{}, expanded...)
+	for _, name := range expanded {
+		seen[name] = true
+	}
+	fsys := os.DirFS(dir)
+	for _, pattern := range patterns {
+		if pattern == "" {
+			continue
+		}
+		matches := []string{pattern}
+		// fs.Glob checks a pattern without metacharacters with Stat, which
+		// misses a link to a missing target. It treats a backslash as one.
+		// Expansion in the main checkout never matches an invalid fs path,
+		// such as "./x" or "../x", so neither does this.
+		if !strings.ContainsAny(pattern, `*?[\`) && !fs.ValidPath(pattern) {
+			continue
+		}
+		if strings.ContainsAny(pattern, `*?[\`) {
+			var err error
+			if matches, err = fs.Glob(fsys, pattern); err != nil {
+				return nil, fmt.Errorf("invalid glob pattern %q: %w", pattern, err)
+			}
+		}
+		for _, match := range matches {
+			name := filepath.FromSlash(match)
+			if seen[name] {
+				continue
+			}
+			info, err := os.Lstat(filepath.Join(dir, name))
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// replaceLinkWithCopy copies target into a temporary directory next to link,
+// then replaces link with the copy. When target does not exist or the copy
+// fails, it returns an error and leaves link in place.
+func replaceLinkWithCopy(link, target string) error {
+	staging, err := os.MkdirTemp(filepath.Dir(link), ".grove-detach-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(staging)
+	staged := filepath.Join(staging, filepath.Base(link))
+	copied, err := files.CopyDir(target, staged)
+	if err != nil {
+		return err
+	}
+	if !copied {
+		return fmt.Errorf("symlink target %s does not exist", target)
+	}
+	linkTarget, err := os.Readlink(link)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(link); err != nil {
+		return err
+	}
+	if err := os.Rename(staged, link); err != nil {
+		if restoreErr := os.Symlink(linkTarget, link); restoreErr != nil {
+			return errors.Join(err, fmt.Errorf("restore symlink: %w", restoreErr))
+		}
+		return err
+	}
 	return nil
 }
 
