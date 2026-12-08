@@ -4,7 +4,7 @@ Planned direction for Grove. Horizons are priority buckets, not hard dates — i
 
 ## Current status
 
-Latest published tag: `v0.18.1`, a fix release. `v0.18.0` added event hooks, named ports, `.env` include and exclude patterns, GitLab merge requests in `grove review`, `grove why`, and guardrails for agents: a worktree limit, parallel-edit warnings, and non-interactive failures.
+Latest published tag: `v0.18.2`, a skill update after the `v0.18.1` fix release. `v0.18.0` added event hooks, named ports, `.env` include and exclude patterns, GitLab merge requests in `grove review`, `grove why`, and guardrails for agents: a worktree limit, parallel-edit warnings, and non-interactive failures.
 
 ## Recently shipped
 

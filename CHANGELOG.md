@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.18.2] — 2026-12-09
+
+### Changed
+
+- The skill that `grove skill install` writes describes more edge cases: a `.groverc.json` in a subdirectory, the `unsafe .env destination` error, worktrees that `grove prune` skips after a branch switch, `grove remove --json` output when a later step fails, `grove clean --json` without `--dry-run`, and `grove adopt` ignoring `maxWorktrees`
+
 ## [0.18.1] — 2026-12-08
 
 ### Fixed
