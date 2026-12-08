@@ -569,3 +569,93 @@ func TestResolvedPortRange(t *testing.T) {
 		}
 	}
 }
+
+// initRepoWithWorktree makes a repository at a resolved temporary path,
+// lets prepare add files before the first commit, and adds a linked worktree.
+func initRepoWithWorktree(t *testing.T, prepare func(root string)) (root, wt string) {
+	t.Helper()
+	run := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(root, "init", "-b", "main")
+	run(root, "config", "user.email", "test@test.com")
+	run(root, "config", "user.name", "Test")
+	prepare(root)
+	// -f: a global excludes file can ignore .groverc.json.
+	run(root, "add", "-f", ".")
+	run(root, "commit", "-m", "init")
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt = filepath.Join(parent, "wt")
+	run(root, "worktree", "add", "-b", "feature", wt)
+	t.Cleanup(func() {
+		cmd := exec.Command("git", "worktree", "remove", "--force", wt)
+		cmd.Dir = root
+		_ = cmd.Run()
+	})
+	return root, wt
+}
+
+func TestFindRootMapsTrackedConfigInLinkedWorktreeToMainCheckout(t *testing.T) {
+	root, wt := initRepoWithWorktree(t, func(root string) {
+		if err := Save(root, Default()); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(root, "apps", "web"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := Save(filepath.Join(root, "apps", "web"), Default()); err != nil {
+			t.Fatal(err)
+		}
+	})
+	src := filepath.Join(wt, "apps", "web", "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for dir, want := range map[string]string{
+		wt:  root,
+		src: filepath.Join(root, "apps", "web"),
+	} {
+		got, err := FindRoot(dir)
+		if err != nil {
+			t.Fatalf("FindRoot(%s): %v", dir, err)
+		}
+		if got != want {
+			t.Errorf("FindRoot(%s) = %q, want %q", dir, got, want)
+		}
+	}
+}
+
+func TestFindRootFindsUntrackedSubdirConfigFromLinkedWorktree(t *testing.T) {
+	root, wt := initRepoWithWorktree(t, func(root string) {
+		if err := os.MkdirAll(filepath.Join(root, "apps", "web"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "apps", "web", "index.js"), []byte("\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := Save(filepath.Join(root, "apps", "web"), Default()); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := FindRoot(filepath.Join(wt, "apps", "web"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(root, "apps", "web"); got != want {
+		t.Errorf("FindRoot = %q, want %q", got, want)
+	}
+}

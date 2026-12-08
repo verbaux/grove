@@ -10,7 +10,7 @@
 ## Architecture
 - Entry point is `main.go`, which sets `cmd.Version` from ldflags or Go build info, then calls `cmd.Execute()`.
 - Commands live in `cmd/`; each subcommand registers itself on `rootCmd` in `init()`. Shared command resolution is in `cmd/helpers.go`.
-- Config is committed `.groverc.json`, loaded by `internal/config`. Commands find the project root by walking to `.groverc.json`, with a git-common-dir fallback for sibling worktrees.
+- Config is committed `.groverc.json`, loaded by `internal/config`. Commands find the project root by walking to `.groverc.json`. In a linked worktree, `config.FindRoot` maps a found `.groverc.json`, tracked or not, to the same directory of the main checkout when that one has the file too, because state lives only there. Without a config in the worktree, a git-common-dir fallback searches the main checkout from the matching subdirectory up to its top.
 - Local machine state is `.grove/state.json`, managed by `internal/state`; missing state means no worktrees and is not an error. Production mutations must use `state.Update` (usually through `updateManagedState`) so the `.grove/state.lock` covers a fresh read-modify-write transaction. `.grove/` must stay uncommitted.
 - Git operations should go through `internal/git`, not direct `exec.Command("git", ...)`, unless the command is intentionally outside that wrapper's scope.
 

@@ -475,7 +475,7 @@ func FindRoot(dir string) (string, error) {
 	current := dir
 	for {
 		if _, err := os.Stat(filepath.Join(current, FileName)); err == nil {
-			return current, nil
+			return mainCheckoutRoot(current), nil
 		}
 
 		parent := filepath.Dir(current)
@@ -495,29 +495,88 @@ func FindRoot(dir string) (string, error) {
 	return "", errors.New("no .groverc.json found — run 'grove init' first")
 }
 
+// findRootViaGit looks for .groverc.json in the main checkout, from the
+// directory that matches dir up to the main checkout's top.
 func findRootViaGit(dir string) (string, error) {
-	cmd := exec.Command("git", "rev-parse", "--git-common-dir")
+	loc, err := locateInGit(dir)
+	if err != nil {
+		return "", err
+	}
+	if loc.mainTop == "" {
+		return "", errors.New("repository has no main checkout")
+	}
+	for rel := loc.prefix; ; rel = filepath.Dir(rel) {
+		candidate := filepath.Join(loc.mainTop, rel)
+		if _, err := os.Stat(filepath.Join(candidate, FileName)); err == nil {
+			return filepath.EvalSymlinks(candidate)
+		}
+		if rel == "." {
+			return "", os.ErrNotExist
+		}
+	}
+}
+
+// mainCheckoutRoot maps dir, a directory that holds .groverc.json, to the same
+// directory in the main checkout when dir is in a linked worktree and the main
+// checkout has .groverc.json there too. A tracked .groverc.json exists in every
+// worktree, but Grove state is kept only next to the main checkout's copy.
+// Otherwise it returns dir.
+func mainCheckoutRoot(dir string) string {
+	loc, err := locateInGit(dir)
+	if err != nil || !loc.linked || loc.mainTop == "" {
+		return dir
+	}
+	candidate := filepath.Join(loc.mainTop, loc.prefix)
+	if _, err := os.Stat(filepath.Join(candidate, FileName)); err != nil {
+		return dir
+	}
+	if resolved, err := filepath.EvalSymlinks(candidate); err == nil {
+		return resolved
+	}
+	return candidate
+}
+
+// gitLocation describes where a directory sits in a git repository.
+type gitLocation struct {
+	// mainTop is the top of the main checkout, or "" for a bare repository.
+	mainTop string
+	// prefix is the directory's path relative to the top of its worktree, or
+	// "." at the top.
+	prefix string
+	// linked is true in a linked worktree.
+	linked bool
+}
+
+func locateInGit(dir string) (gitLocation, error) {
+	cmd := exec.Command("git", "rev-parse", "--git-dir", "--git-common-dir", "--show-prefix")
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
-		return "", err
+		return gitLocation{}, err
 	}
-
-	gitDir := strings.TrimSpace(string(out))
-	if !filepath.IsAbs(gitDir) {
-		gitDir = filepath.Join(dir, gitDir)
+	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if len(lines) != 3 {
+		return gitLocation{}, fmt.Errorf("unexpected git rev-parse output %q", out)
 	}
-	root := filepath.Dir(gitDir)
-
-	root, err = filepath.EvalSymlinks(root)
-	if err != nil {
-		return "", err
+	abs := func(p string) string {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
+		}
+		if resolved, err := filepath.EvalSymlinks(p); err == nil {
+			return resolved
+		}
+		return filepath.Clean(p)
 	}
-
-	if _, err := os.Stat(filepath.Join(root, FileName)); err != nil {
-		return "", err
+	gitDir, commonDir := abs(lines[0]), abs(lines[1])
+	loc := gitLocation{
+		prefix: filepath.Clean(filepath.FromSlash(lines[2])),
+		linked: gitDir != commonDir,
 	}
-	return root, nil
+	// A non-bare repository keeps its common directory at <main checkout>/.git.
+	if filepath.Base(commonDir) == ".git" {
+		loc.mainTop = filepath.Dir(commonDir)
+	}
+	return loc, nil
 }
 
 // Save writes config to .groverc.json in dir.

@@ -458,3 +458,43 @@ func TestPrintSyncResultShowsDetachedMode(t *testing.T) {
 		t.Fatalf("sync output omitted detached mode: %q", out)
 	}
 }
+func TestSyncFromLinkedWorktreeWithTrackedConfigUsesMainState(t *testing.T) {
+	dir := setupIntegrationRepo(t, config.Config{WorktreeDir: "../", Prefix: "testproject", Symlink: []string{}})
+	// -f: a global excludes file can ignore .groverc.json.
+	gitInRepo(t, dir, "add", "-f", config.FileName)
+	gitInRepo(t, dir, "commit", "-m", "track config")
+	createName, createFrom, createDetach, createJSON = "tracked", "", false, false
+	t.Cleanup(func() { createName = "" })
+	if err := runCreate(createCmd, []string{"feature/tracked"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := state.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := s.Worktrees["tracked"]
+	t.Cleanup(func() {
+		_ = os.Chdir(dir)
+		cleanupWorktree(t, dir, entry.Path)
+	})
+	if _, err := os.Stat(filepath.Join(entry.Path, config.FileName)); err != nil {
+		t.Fatalf("linked worktree lacks the tracked config: %v", err)
+	}
+	if err := os.Chdir(entry.Path); err != nil {
+		t.Fatal(err)
+	}
+
+	syncHooks, syncJSON, syncDryRun, syncReattach = false, true, false, false
+	t.Cleanup(func() { syncJSON = false })
+	out, err := captureStdout(t, func() error { return runSync(syncCmd, []string{"tracked"}) })
+	if err != nil {
+		t.Fatalf("sync from the linked worktree: %v", err)
+	}
+	var result syncResult
+	if err := json.Unmarshal([]byte(out), &result); err != nil || result.Alias != "tracked" {
+		t.Fatalf("unexpected sync result %q: %v", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(entry.Path, ".grove")); !os.IsNotExist(err) {
+		t.Fatalf("command created state in the linked worktree: %v", err)
+	}
+}
