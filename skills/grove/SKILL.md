@@ -33,10 +33,12 @@ Config fields:
 | `afterRemove` | Hook run after managed worktree removal and state update |
 | `portRange` | `{min, max}` for per-worktree port assignment (default 3001–3999) |
 | `ports` | Extra named ports per worktree, each mapped to `.env*` variables, such as `{"api": ["API_PORT"]}`; hooks and `exec` get `$GROVE_PORT_<NAME>` |
-| `maxWorktrees` | Maximum managed worktrees (default: no limit). `create` and `review` fail with `limit reached` when the count in Grove state reaches or exceeds it; remove or prune a worktree, or ask the user to raise it. Do not edit this value to get around the limit |
+| `maxWorktrees` | Maximum managed worktrees (default: no limit). `create` and `review` fail with `limit reached` when the count in Grove state reaches or exceeds it, and `adopt` is not limited; remove or prune a worktree, or ask the user to raise it. Do not edit this value to get around the limit |
 | `baseBranch` | Branch that `grove prune` checks merges against and `grove status` measures freshness against (default: the remote's default branch). Set it when PRs merge into another branch, such as `develop` |
 
 Worktree path: `<worktreeDir>/<prefix>-<alias>/`. State in `.grove/state.json` (gitignored); mutating Grove commands coordinate concurrent updates through `.grove/state.lock`.
+
+When `.groverc.json` is in a subdirectory, such as `apps/web`, the `.env*` copies, `symlink`, `copyDirs`, hooks, and `grove exec` use that subdirectory of the worktree. `$GROVE_PATH` is still the worktree's top. `create`, `sync`, and `exec` fail when the worktree has no such subdirectory; remove hooks then run in the worktree's top with a warning.
 
 ## Commands
 
@@ -51,6 +53,8 @@ grove create feature/my-branch --json       # machine-readable result
 ```
 
 Creates worktree, copies `.env*`, sets up symlinks, copies `copyDirs`, runs `afterCreate`. Detached creates skip `copyDirs` when `copyDirsOnDetach` is `false`. Rolls back `git worktree add` on setup failure and deletes the branch if create made it. A branch that exists only on a remote is checked out from it with upstream tracking.
+
+`.env*` copies are written only inside the worktree. When a symlink on the destination path leads outside the worktree, or the destination is a symlink to a missing file, `create` and `sync` fail with `unsafe .env destination`, and `create` rolls back.
 
 `create` and `review` assign a port that is neither in Grove state nor detected as listening by one `lsof` scan (`netstat` fallback). If the scan fails, they warn on stderr and use Grove state only. If no port in the range is free, they fail before adding the worktree. `adopt` and `doctor --fix` don't scan listeners.
 
@@ -224,6 +228,8 @@ grove remove my-branch --include-protected  # remove protected worktree too
 grove remove my-branch --json    # JSON result on stdout, progress on stderr; never prompts, so dirty worktrees need --force; orphan and branchDeleted appear only when true
 ```
 
+With `--json`, the result is printed as soon as the worktree is removed, even when a later step such as `afterRemove` fails. A non-zero exit after a printed result does not mean the worktree still exists.
+
 Resolves by alias → branch → path → orphan.
 
 Initialized or retained submodule data always requires an explicit `--force`.
@@ -252,6 +258,8 @@ grove clean --force  # allow discarding changes or local-only submodule commits
 grove clean --include-protected  # include protected worktrees too
 ```
 
+`--json` works only with `--dry-run`.
+
 Confirming one dirty worktree does not force removal of clean worktrees with
 initialized or retained submodule data.
 
@@ -270,6 +278,8 @@ grove prune --include-protected     # include protected merged worktrees too
 ```
 
 Use `--dry-run --json` when an agent or script needs to inspect prune candidates before asking the user to approve removal.
+
+Prune skips a worktree whose checked-out branch differs from the branch in Grove state. The JSON output lists it in `skipped` with the reason.
 
 `--stale` replaces the merge check: it reads live origin branches and open PRs in origin's GitHub repository, including fork PRs checked out as `pr-<number>`. Requires authenticated `gh` and network access; failed or incomplete checks abort before removal. Candidates may contain unpublished, unmerged work. Preview first and obtain approval for the listed removals. Existing protection and dirty-worktree checks apply. With `--stale --delete-branch`, unmerged branches are kept unless `--force` explicitly permits deletion.
 
