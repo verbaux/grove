@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.18.1] — 2026-12-08
+
+### Fixed
+
+- `grove prune --delete-branch` without `--stale` or `--reviews` deletes a branch only while it still points at the commit that the merge check found merged. It keeps a branch that moved after the check, or that another worktree has checked out, is rebasing, or is bisecting, and warns. `grove prune` skips a worktree whose checked-out branch no longer matches Grove state, for example after `git switch`
+- `grove create`, `grove review`, and `grove sync` no longer write `.env*` copies outside the worktree through a symlink in the destination path. They fail with an error instead, and `grove sync --dry-run` reports the same error
+- A failed `.env*` copy leaves no partial file, so a retried `grove sync` sets `portEnv` and `ports` variables in every copied file. `grove sync` never replaces a file that appears in the worktree during the copy
+- In a linked worktree with a tracked `.groverc.json`, commands use the Grove state of the main checkout, also when the config is in a subdirectory
+- `grove detach --copy` keeps a symlink, exits with an error, and does not mark the worktree detached when a copy fails or the link's target is missing. It also handles configured links whose target is gone from the main checkout
+
 ## [0.18.0] — 2026-12-04
 
 ### Added

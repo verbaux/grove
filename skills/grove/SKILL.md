@@ -180,6 +180,8 @@ grove detach          # prompts per symlink whether to copy contents first
 grove detach --copy   # copy all symlink targets before removing
 ```
 
+When a copy fails or a link's target is missing, the link stays, the command exits non-zero, and the worktree is not marked detached.
+
 ### Doctor
 
 ```sh
@@ -260,7 +262,7 @@ grove prune                         # remove merged managed worktrees, prompts f
 grove prune --base develop          # check merges against another branch; overrides baseBranch from config
 grove prune --yes                   # non-interactive removal of clean merged worktrees
 grove prune --force                 # allow discarding changes or local-only submodule commits
-grove prune --delete-branch         # delete removed worktrees' branches; --stale and --reviews keep unmerged branches without --force
+grove prune --delete-branch         # delete removed worktrees' branches; --stale and --reviews keep unmerged branches without --force; merged mode keeps a branch that moved or is in use in another worktree
 grove prune --dry-run --json        # machine-readable preview, removes nothing
 grove prune --stale --dry-run       # preview worktrees with no origin branch AND no open PR
 grove prune --reviews --dry-run     # preview every worktree created by grove review, merged or not

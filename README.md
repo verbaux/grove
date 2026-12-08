@@ -312,7 +312,7 @@ Dry run: plan to sync "api". Nothing was changed.
 
 With `--json`, the output is a plan marked with `"dryRun": true`. It has the fields `alias`, `branch`, `path`, `mode`, `configHash`, `envToCopy`, `symlinksToCreate`, `dirsToCopy`, `conflicts`, and `hooksToRun`.
 
-The plan applies while the worktree, the main checkout, the config, and the state stay the same. It assumes that hooks succeed and does not predict what they change. The preview fails when existing paths would make the sync fail, for example when a file blocks a parent directory or an `.env*` source is a broken symlink. It does not predict all errors, such as missing permissions or a full disk.
+The plan applies while the worktree, the main checkout, the config, and the state stay the same. It assumes that hooks succeed and does not predict what they change. The preview fails when existing paths would make the sync fail, for example when a file blocks a parent directory or an `.env*` source is a broken symlink, or an `.env*` destination is a symlink that leads outside the worktree or to a missing file. It does not predict all errors, such as missing permissions or a full disk.
 
 `grove sync` only works on Grove-managed worktrees. Adopt orphan worktrees first with `grove adopt`.
 
@@ -566,7 +566,7 @@ cd $(grove cd auth)
 grove detach
 ```
 
-By default, prompts whether to copy each symlink's contents before removing it. Use `--copy` to copy all without prompting.
+By default, prompts whether to copy each symlink's contents before removing it. Use `--copy` to copy all without prompting. When a copy fails or a link's target is missing, the link stays, `grove detach` exits with an error, and the worktree is not marked detached.
 
 ```sh
 # Copy node_modules (and other symlinked dirs) then remove symlinks
@@ -829,7 +829,7 @@ Project config, lives in the repo root.
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.18.0/groverc.schema.json",
+  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.18.1/groverc.schema.json",
   "worktreeDir": "../",
   "prefix": "myapp",
   "symlink": ["node_modules"],
@@ -1087,7 +1087,7 @@ To make a copied `.env` file use the assigned port, list the variable names in `
 }
 ```
 
-`grove create`, `grove review`, and `grove sync` then rewrite the `PORT=...` line, with or without a leading `export`, keeping a trailing `# comment`, in the `.env*` files they copy into the worktree. Grove changes only lines that already exist and never edits the main worktree's files. `grove sync` rewrites only files it copies, so an existing `.env` in the worktree stays as it is.
+`grove create`, `grove review`, and `grove sync` then rewrite the `PORT=...` line, with or without a leading `export`, keeping a trailing `# comment`, in the `.env*` files they copy into the worktree. Grove changes only lines that already exist and never edits the main worktree's files. `grove sync` rewrites only files it copies, so an existing `.env` in the worktree stays as it is. Grove writes each copy in one step, so a failed copy leaves no partial file. A copy refuses a destination that leads outside the worktree through a symlink.
 
 ### Multiple ports
 
