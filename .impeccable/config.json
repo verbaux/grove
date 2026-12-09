@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "docs/index.html"
+        ],
+        "createdAt": "2026-12-09T11:45:46.137Z",
+        "reason": "1px hero dot grid; text sits on --bg at 4.85:1"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/index.html"
+        ],
+        "createdAt": "2026-12-09T11:46:00.432Z",
+        "reason": "terminal window chrome; tabs have their own padding"
+      }
+    ]
+  }
+}
