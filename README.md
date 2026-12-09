@@ -837,7 +837,7 @@ Project config, lives in the repo root.
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.18.2/groverc.schema.json",
+  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.19.0/groverc.schema.json",
   "worktreeDir": "../",
   "prefix": "myapp",
   "symlink": ["node_modules"],

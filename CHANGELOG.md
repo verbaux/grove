@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-12-09
+
+### Added
+
+- `grove create --no-hooks` and `grove review --no-hooks` create a worktree without running `afterCreate`, `afterDetachedCreate`, or the `create` and `review` event hooks
+
 ## [0.18.2] — 2026-12-09
 
 ### Changed

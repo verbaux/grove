@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="base.css?v=v0.18.2">
-<link rel="stylesheet" href="skin-manual.css?v=v0.18.2">
+<link rel="stylesheet" href="base.css?v=v0.19.0">
+<link rel="stylesheet" href="skin-manual.css?v=v0.19.0">
 <script>(function(){var d=document.documentElement;d.classList.add('js');try{d.setAttribute('data-theme',localStorage.getItem('grove-theme')||'dark');}catch(e){}})();</script>
 </head>
 <body>
@@ -28,7 +28,7 @@
 <div class="wrap">
 <div class="hero-grid">
 <div>
-<div class="eyebrow"><i></i>latest release · <span data-version>v0.18.2</span></div>
+<div class="eyebrow"><i></i>latest release · <span data-version>v0.19.0</span></div>
 <h1>Git worktrees <em>without</em> the setup friction.</h1>
 <p class="lede"><code>git worktree add</code> is the easy part. <code>.env</code> files, <code>node_modules</code>, build caches, install scripts — that's where every team gives up. Grove automates it.</p>
 <div class="cta"><a class="btn pri" href="#install">Install Grove</a><a class="btn ghost" href="https://github.com/verbaux/grove" target="_blank" rel="noopener">Star on GitHub</a></div>
@@ -201,7 +201,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 </ul></details>
 <details class="grp" open><summary><span class="idx">02</span><h3>Daily <span>the ones you'll alias</span></h3><span class="cnt">11 commands</span><span class="chev">+</span></summary>
 <ul class="rows">
-<li><code>grove create &lt;branch&gt;</code><span>Create worktree + setup; <code class="tok">--name</code> <code class="tok">--from</code> <code class="tok">--detach</code></span></li>
+<li><code>grove create &lt;branch&gt;</code><span>Create worktree + setup; <code class="tok">--name</code> <code class="tok">--from</code> <code class="tok">--detach</code> <code class="tok">--no-hooks</code></span></li>
 <li><code>grove cd [name|index]</code><span>Print path to cd into; fuzzy picker without args</span></li>
 <li><code>grove open [name|index]</code><span>Open in your editor; <code>editor</code> config / <code>$EDITOR</code> / <code class="tok">--editor</code></span></li>
 <li><code>grove exec &lt;name&gt; -- &lt;cmd&gt;</code><span>Run a command in a worktree with <code>GROVE_PORT</code> set</span></li>
@@ -209,7 +209,7 @@ Worktree <span class="s">"pr-42"</span> ready (port <span class="n">3721</span>)
 <li><code>grove status [name|index]</code><span>Read-only health: dirty state, drift, symlinks, ports, orphans, freshness, upstream, parallel edits; one worktree by name or index; <code class="tok">--json</code> <code class="tok">--check-overlap</code></span></li>
 <li><code>grove why &lt;name|index&gt;</code><span>Read-only explanation of a worktree's path, port, env vars, symlinks, copied dirs, and hooks; <code class="tok">--json</code></span></li>
 <li><code>grove ps</code><span>Live running/stopped status for assigned ports</span></li>
-<li><code>grove review [number]</code><span>List open GitHub PRs or GitLab MRs, or check one out; <code class="tok">--name</code> sets the alias, <code class="tok">--provider</code> picks the host</span></li>
+<li><code>grove review [number]</code><span>List open GitHub PRs or GitLab MRs, or check one out; <code class="tok">--name</code> sets the alias, <code class="tok">--provider</code> picks the host, <code class="tok">--no-hooks</code> skips hooks</span></li>
 <li><code>grove rename &lt;name&gt; &lt;alias&gt;</code><span>Rename a worktree; preserves its port</span></li>
 <li><code>grove note &lt;name&gt; [text]</code><span>Show or set a short note; <code class="tok">--clear</code> removes it</span></li>
 </ul></details>

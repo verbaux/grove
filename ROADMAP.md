@@ -4,10 +4,11 @@ Planned direction for Grove. Horizons are priority buckets, not hard dates — i
 
 ## Current status
 
-Latest published tag: `v0.18.2`, a skill update after the `v0.18.1` fix release. `v0.18.0` added event hooks, named ports, `.env` include and exclude patterns, GitLab merge requests in `grove review`, `grove why`, and guardrails for agents: a worktree limit, parallel-edit warnings, and non-interactive failures.
+Latest published tag: `v0.19.0`, which adds `--no-hooks` to `grove create` and `grove review`. `v0.18.0` added event hooks, named ports, `.env` include and exclude patterns, GitLab merge requests in `grove review`, `grove why`, and guardrails for agents: a worktree limit, parallel-edit warnings, and non-interactive failures.
 
 ## Recently shipped
 
+- **Setup without hooks.** `grove create --no-hooks` and `grove review --no-hooks` create a worktree without running `afterCreate`, `afterDetachedCreate`, or the `create` and `review` event hooks. Port, `.env*` copies, symlinks, `copyDirs`, and rollback work as usual.
 - **`grove review` for GitLab.** `grove review` checks out GitLab merge requests through `glab`, including MRs from forks. The code host comes from the `origin` remote, and `--provider` overrides it for self-hosted GitLab on another domain. `grove doctor` checks the matching CLI.
 - **`.env` include/exclude.** `envInclude` and `envExclude` in `.groverc.json` add files to the `.env*` copy or leave files and directories out. Create, review, sync, and its dry run share the rules; `grove why` lists the patterns and `grove doctor` warns about patterns that match nothing.
 - **Multiple ports per worktree.** `ports` in `.groverc.json` names extra ports, such as `api` and `db`, that each worktree gets from `portRange`, skipping ports in state and listening ports like the primary port. Hooks and `grove exec` get `GROVE_PORT_<NAME>`, each name can set `.env*` variables, and `list`, `status`, `ps`, `why`, and `doctor` show the ports and check them for collisions. Skipping listening ports at create time had already shipped.
