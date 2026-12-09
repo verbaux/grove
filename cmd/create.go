@@ -20,10 +20,11 @@ import (
 )
 
 var (
-	createName   string
-	createFrom   string
-	createDetach bool
-	createJSON   bool
+	createName    string
+	createFrom    string
+	createDetach  bool
+	createJSON    bool
+	createNoHooks bool
 )
 
 func init() {
@@ -32,6 +33,7 @@ func init() {
 	createCmd.Flags().StringVar(&createFrom, "from", "", "base branch or commit to create the new branch from")
 	createCmd.Flags().BoolVar(&createDetach, "detach", false, "create worktree without symlinks (runs afterDetachedCreate before afterCreate)")
 	createCmd.Flags().BoolVar(&createJSON, "json", false, "print created worktree details as JSON")
+	createCmd.Flags().BoolVar(&createNoHooks, "no-hooks", false, "skip afterCreate, afterDetachedCreate, and the create event hooks")
 }
 
 type createResult struct {
@@ -67,6 +69,9 @@ With --detach, symlinks are skipped. If afterDetachedCreate is configured,
 its commands run before afterCreate (useful for installing dependencies
 locally instead of relying on symlinked node_modules).
 
+With --no-hooks, no hook runs: afterCreate, afterDetachedCreate,
+hooks.before.create, and hooks.after.create are skipped.
+
 The branch will be created if it doesn't already exist.`,
 	Args: cobra.ExactArgs(1),
 	RunE: runCreate,
@@ -100,7 +105,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		alias = branchAlias(branch)
 	}
 
-	result, err := doCreate(root, cfg, &s, branch, alias, createFrom, createDetach, createJSON, 0)
+	result, err := doCreate(root, cfg, &s, branch, alias, createFrom, createDetach, createJSON, createNoHooks, 0)
 	if err != nil {
 		return err
 	}
@@ -121,8 +126,9 @@ func checkWorktreeLimit(cfg config.Config, count int) error {
 
 // doCreate is the shared worktree creation logic used by both `grove create` and `grove review`.
 // When detach is true, symlinks are skipped and afterDetachedCreate runs before afterCreate.
+// When noHooks is true, afterCreate, afterDetachedCreate, and the create event hooks are skipped.
 // A positive pr is saved in state as the pull request the worktree reviews.
-func doCreate(root string, cfg config.Config, s *state.State, branch, alias, from string, detach bool, quiet bool, pr int) (createResult, error) {
+func doCreate(root string, cfg config.Config, s *state.State, branch, alias, from string, detach bool, quiet bool, noHooks bool, pr int) (createResult, error) {
 	result := createResult{
 		Alias:           alias,
 		Branch:          branch,
@@ -203,7 +209,9 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		hookStdout = os.Stderr
 	}
 
-	if err := runEventHooks(cfg, config.HookBefore, config.EventCreate, root, hookEnv, pr, hookStdout, quiet); err != nil {
+	if noHooks {
+		fmt.Fprintln(hookStdout, "  ⚠ skipping hooks (--no-hooks)")
+	} else if err := runEventHooks(cfg, config.HookBefore, config.EventCreate, root, hookEnv, pr, hookStdout, quiet); err != nil {
 		return result, err
 	}
 
@@ -302,7 +310,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		fmt.Printf("  ✓ copied %s\n", strings.Join(copiedDirs, ", "))
 	}
 
-	if detach {
+	if detach && !noHooks {
 		for i, command := range cfg.AfterDetachedCreate {
 			if !quiet {
 				fmt.Printf("  running afterDetachedCreate [%d/%d]: %s\n", i+1, len(cfg.AfterDetachedCreate), command)
@@ -317,22 +325,24 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		}
 	}
 
-	for i, command := range cfg.AfterCreate {
-		if !quiet {
-			fmt.Printf("  running [%d/%d]: %s\n", i+1, len(cfg.AfterCreate), command)
+	if !noHooks {
+		for i, command := range cfg.AfterCreate {
+			if !quiet {
+				fmt.Printf("  running [%d/%d]: %s\n", i+1, len(cfg.AfterCreate), command)
+			}
+			if err := runShellIO(command.Run, filepath.Join(setupDir, command.Dir), hookEnv, hookStdout, os.Stderr); err != nil {
+				setupErr = fmt.Errorf("afterCreate command %d failed: %w", i+1, err)
+				return result, setupErr
+			}
 		}
-		if err := runShellIO(command.Run, filepath.Join(setupDir, command.Dir), hookEnv, hookStdout, os.Stderr); err != nil {
-			setupErr = fmt.Errorf("afterCreate command %d failed: %w", i+1, err)
+		if len(cfg.AfterCreate) > 0 && !quiet {
+			fmt.Println("  ✓ afterCreate done")
+		}
+
+		if err := runEventHooks(cfg, config.HookAfter, config.EventCreate, setupDir, hookEnv, pr, hookStdout, quiet); err != nil {
+			setupErr = err
 			return result, setupErr
 		}
-	}
-	if len(cfg.AfterCreate) > 0 && !quiet {
-		fmt.Println("  ✓ afterCreate done")
-	}
-
-	if err := runEventHooks(cfg, config.HookAfter, config.EventCreate, setupDir, hookEnv, pr, hookStdout, quiet); err != nil {
-		setupErr = err
-		return result, setupErr
 	}
 
 	configHash, err := config.SetupHash(cfg)

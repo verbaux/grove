@@ -50,6 +50,7 @@ grove create feature/my-branch --name fix   # custom alias
 grove create feature/my-branch --from main  # branch from main
 grove create feature/my-branch --detach     # skip symlinks; runs afterDetachedCreate before afterCreate
 grove create feature/my-branch --json       # machine-readable result
+grove create feature/my-branch --no-hooks   # skip afterCreate, afterDetachedCreate, and create event hooks
 ```
 
 Creates worktree, copies `.env*`, sets up symlinks, copies `copyDirs`, runs `afterCreate`. Detached creates skip `copyDirs` when `copyDirsOnDetach` is `false`. Rolls back `git worktree add` on setup failure and deletes the branch if create made it. A branch that exists only on a remote is checked out from it with upstream tracking.
@@ -90,6 +91,7 @@ grove review 42                 # checkout PR #42, alias: "pr-42"
 grove review 42 --name hotfix   # custom alias
 grove review 42 --json          # create result plus "pr", "fork", and "provider"; progress goes to stderr
 grove review --json             # open PRs as JSON
+grove review 42 --no-hooks      # skip afterCreate and the create and review event hooks
 ```
 
 Requires `gh` CLI for GitHub or `glab` CLI for GitLab. The host comes from the `origin` remote (a host name containing `gitlab` means GitLab); pass `--provider gitlab` for a self-hosted GitLab on another domain. For GitLab, the number is the merge request's `!` number, passed without the `!`. Fork PRs and MRs are checked out as local branch `pr-<N>`.

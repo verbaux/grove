@@ -13,7 +13,7 @@ import (
 
 func createWithFlags(t *testing.T, branch, alias string) error {
 	t.Helper()
-	createName, createFrom, createDetach, createJSON = alias, "", false, false
+	createName, createFrom, createDetach, createJSON, createNoHooks = alias, "", false, false, false
 	t.Cleanup(func() { createName = "" })
 	return runCreate(createCmd, []string{branch})
 }
@@ -64,7 +64,7 @@ func TestCreateRechecksLimitOnFreshStateAndRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = doCreate(dir, limitConfig(1), &stale, "feature/two", "two", "", false, true, 0)
+	_, err = doCreate(dir, limitConfig(1), &stale, "feature/two", "two", "", false, true, false, 0)
 	if err == nil || !strings.Contains(err.Error(), "limit reached") {
 		t.Fatalf("err = %v, want limit error", err)
 	}

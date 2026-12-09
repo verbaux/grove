@@ -68,6 +68,54 @@ func TestCreateRunsEventHooksAroundLegacyHooks(t *testing.T) {
 	}
 }
 
+func TestCreateNoHooksSkipsEveryCreateHook(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "log")
+	cfg := hookConfig(log, config.Hooks{
+		Before: config.EventHooks{Create: config.Commands(logHook(log, "before-create"))},
+		After:  config.EventHooks{Create: config.Commands(logHook(log, "after-create"))},
+	})
+	cfg.AfterDetachedCreate = config.Commands(logHook(log, "after-detached-create"))
+	dir := setupIntegrationRepo(t, cfg)
+
+	createName, createFrom, createDetach, createJSON, createNoHooks = "x", "", true, false, true
+	t.Cleanup(func() { createName, createDetach, createNoHooks = "", false, false })
+	if err := runCreate(createCmd, []string{"feature/x"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := readLog(t, log); len(got) != 0 {
+		t.Fatalf("hook log = %q, want no hooks", got)
+	}
+	s, _ := state.Load(dir)
+	if _, ok := s.Get("x"); !ok {
+		t.Fatal("worktree x missing from state")
+	}
+}
+
+func TestCreateNoHooksStillRollsBackFailedSetup(t *testing.T) {
+	repo, root := setupSubdirProject(t, config.Config{})
+	// HEAD~1 predates apps/web, so the new worktree lacks the project directory.
+	createName, createFrom, createDetach, createJSON, createNoHooks = "old", "HEAD~1", false, false, true
+	t.Cleanup(func() { createName, createFrom, createNoHooks = "", "", false })
+
+	if err := runCreate(createCmd, []string{"feature/old"}); err == nil {
+		t.Fatal("create succeeded without the project directory")
+	}
+	s, err := state.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Worktrees) != 0 {
+		t.Fatalf("state after failed create = %v, want no entries", s.Worktrees)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(repo), "sub-old")); !os.IsNotExist(err) {
+		t.Errorf("rollback failed: worktree directory still exists, stat err: %v", err)
+	}
+	if branchExistsIn(t, repo, "feature/old") {
+		t.Error("rollback failed: branch created by create still exists")
+	}
+}
+
 func TestBeforeCreateFailureStopsBeforeAnyChange(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
@@ -231,6 +279,34 @@ func TestReviewRunsCreateHooksThenReviewHooksWithPR(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("hook log = %q, want %q", got, want)
+	}
+}
+
+func TestReviewNoHooksSkipsCreateAndReviewHooks(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "log")
+	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
+		Before: config.EventHooks{
+			Create: config.Commands(logHook(log, "before-create")),
+			Review: config.Commands(logHook(log, "before-review")),
+		},
+		After: config.EventHooks{
+			Create: config.Commands(logHook(log, "after-create")),
+			Review: config.Commands(logHook(log, "after-review")),
+		},
+	}))
+	stubGH(t, dir, "false")
+	reviewNoHooks = true
+	t.Cleanup(func() { reviewNoHooks = false })
+
+	if err := runReviewCheckout(githubHost, "7"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readLog(t, log); len(got) != 0 {
+		t.Fatalf("hook log = %q, want no hooks", got)
+	}
+	s, _ := state.Load(dir)
+	if entry, ok := s.Get("pr-7"); !ok || entry.PR != 7 {
+		t.Fatalf("state entry = %+v, ok=%v", entry, ok)
 	}
 }
 

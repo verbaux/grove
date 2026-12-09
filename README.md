@@ -126,6 +126,9 @@ If the branch doesn't exist locally but exists on a remote (`origin` preferred),
 | `--from <branch>` | Create the new branch from this base instead of HEAD |
 | `--detach`        | Skip symlinks; run `afterDetachedCreate` before `afterCreate` |
 | `--json`          | Print created worktree details as JSON               |
+| `--no-hooks`      | Skip `afterCreate`, `afterDetachedCreate`, and the `create` event hooks |
+
+After `--no-hooks`, Grove state looks the same as after a full setup, and `grove why`, `grove status`, and `grove doctor` do not report the skipped hooks. `grove sync --hooks` runs only `afterCreate`; to run `afterDetachedCreate` or an event hook later, call it yourself with `grove exec`. `grove exec` does not set `GROVE_EVENT` or `GROVE_PR`, so a hook that reads them needs them set by hand.
 
 **Examples:**
 
@@ -770,6 +773,9 @@ grove review 42 --json
 
 # Self-hosted GitLab on a domain without "gitlab" in its name
 grove review 42 --provider gitlab
+
+# Skip afterCreate and the create and review event hooks
+grove review 42 --no-hooks
 ```
 
 Grove picks the code host from the `origin` remote: a host name that contains `gitlab` means GitLab, anything else means GitHub. To override the choice, pass `--provider github` or `--provider gitlab`. For GitLab, the number is the merge request's `!` number (`iid`) without the `!`, and `--json` lists merge requests in the same shape as pull requests: `number`, `title`, `author.login`, and `headRefName`.
@@ -777,6 +783,8 @@ Grove picks the code host from the `origin` remote: a host name that contains `g
 Grove fetches the PR branch, creates the worktree, and runs the usual setup (`.env` copy, symlinks, `afterCreate`). Works with fork PRs too.
 
 Fork PRs are checked out into a dedicated local branch `pr-<number>`, so a fork's `main` never touches your local `main`. GitLab merge requests from a fork are fetched through `refs/merge-requests/<number>/head` into the same `pr-<number>` branch. For same-repo PRs, an existing local branch is fast-forwarded to the fetched head; a diverged branch is kept as is, with a warning.
+
+`--no-hooks` skips `afterCreate` and the `create` and `review` event hooks. What it leaves undone is described under [`grove create`](#grove-create-branch).
 
 To remove every review worktree at once, run `grove prune --reviews`.
 

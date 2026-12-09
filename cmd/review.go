@@ -21,6 +21,7 @@ var (
 	reviewName     string
 	reviewJSON     bool
 	reviewProvider string
+	reviewNoHooks  bool
 )
 
 func init() {
@@ -28,6 +29,7 @@ func init() {
 	reviewCmd.Flags().StringVar(&reviewName, "name", "", "alias for the worktree (default: pr-<number>)")
 	reviewCmd.Flags().BoolVar(&reviewJSON, "json", false, "print the PR list or created worktree as JSON")
 	reviewCmd.Flags().StringVar(&reviewProvider, "provider", "", "code host: github or gitlab (default: detected from the origin remote)")
+	reviewCmd.Flags().BoolVar(&reviewNoHooks, "no-hooks", false, "skip afterCreate and the create and review event hooks")
 }
 
 var reviewCmd = &cobra.Command{
@@ -48,6 +50,9 @@ Grove will:
 The code host comes from the origin remote: a host name that contains
 "gitlab" means GitLab, anything else GitHub. Use --provider for a
 self-hosted GitLab on another domain.
+
+With --no-hooks, no hook runs: afterCreate, hooks.before.review,
+hooks.before.create, hooks.after.create, and hooks.after.review are skipped.
 
 Requires the GitHub CLI (gh) or the GitLab CLI (glab) to be installed and
 authenticated.`,
@@ -268,8 +273,10 @@ func runReviewCheckout(host reviewHost, number string) error {
 	// The worktree path and port do not exist yet, so only the alias and
 	// branch are exposed.
 	beforeEnv := []string{"GROVE_ALIAS=" + alias, "GROVE_BRANCH=" + branch}
-	if err := runEventHooks(cfg, config.HookBefore, config.EventReview, root, beforeEnv, pr.Number, out, false); err != nil {
-		return err
+	if !reviewNoHooks {
+		if err := runEventHooks(cfg, config.HookBefore, config.EventReview, root, beforeEnv, pr.Number, out, false); err != nil {
+			return err
+		}
 	}
 
 	from := ""
@@ -291,7 +298,7 @@ func runReviewCheckout(host reviewHost, number string) error {
 	}
 	fmt.Fprintln(out, "  ✓ branch fetched")
 
-	result, err := doCreate(root, cfg, &s, branch, alias, from, false, reviewJSON, pr.Number)
+	result, err := doCreate(root, cfg, &s, branch, alias, from, false, reviewJSON, reviewNoHooks, pr.Number)
 	if err != nil {
 		return err
 	}
@@ -302,9 +309,13 @@ func runReviewCheckout(host reviewHost, number string) error {
 
 	// The worktree exists and is tracked by now, so a failing hook is reported
 	// after the result instead of rolling it back.
-	hookDir, hookErr := projectDir(root, result.Path)
-	if hookErr == nil {
-		hookErr = runEventHooks(cfg, config.HookAfter, config.EventReview, hookDir, groveEnv(cfg, alias, branch, result.Path, result.Port, result.Ports), pr.Number, out, false)
+	var hookErr error
+	if !reviewNoHooks {
+		var hookDir string
+		hookDir, hookErr = projectDir(root, result.Path)
+		if hookErr == nil {
+			hookErr = runEventHooks(cfg, config.HookAfter, config.EventReview, hookDir, groveEnv(cfg, alias, branch, result.Path, result.Port, result.Ports), pr.Number, out, false)
+		}
 	}
 	if hookErr != nil {
 		hookErr = fmt.Errorf("worktree %q was created and kept: %w", alias, hookErr)
