@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.19.1] — 2026-12-09
+
+### Fixed
+
+- `grove create`, `grove review`, and `grove sync` no longer overwrite, rewrite with `portEnv`, or restore `.env*` files that git tracks in the main checkout or in the worktree
+
 ## [0.19.0] — 2026-12-09
 
 ### Added

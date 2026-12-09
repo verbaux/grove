@@ -108,7 +108,7 @@ Nothing is symlinked by default: `node_modules` is offered only when `package.js
 Creates a worktree for a branch and sets it up automatically:
 
 1. Runs `git worktree add`
-2. Copies all `.env*` files (recursively, preserving directory structure)
+2. Copies `.env*` files that git does not track (recursively, preserving directory structure)
 3. Creates symlinks for configured directories
 4. Copies build cache directories (`copyDirs`) for a warm start
 5. Runs `afterCreate` command if set
@@ -837,7 +837,7 @@ Project config, lives in the repo root.
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.19.0/groverc.schema.json",
+  "$schema": "https://raw.githubusercontent.com/verbaux/grove/v0.19.1/groverc.schema.json",
   "worktreeDir": "../",
   "prefix": "myapp",
   "symlink": ["node_modules"],
@@ -909,6 +909,8 @@ The detector is conservative: symlink suggestions only fire when the target actu
 ## How `.env` copying works
 
 Grove walks your project directory recursively and copies every file matching `.env*` — `.env`, `.env.local`, `.env.production`, nested ones in subdirectories, all of it.
+
+Files that git tracks in the main checkout or in the new worktree are skipped. The worktree keeps its own committed version, `portEnv` does not change it, and a file that the branch deleted stays deleted.
 
 Skips: `node_modules/`, `.git/`, `dist/`, `.next/`, `build/`
 

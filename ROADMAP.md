@@ -4,7 +4,7 @@ Planned direction for Grove. Horizons are priority buckets, not hard dates — i
 
 ## Current status
 
-Latest published tag: `v0.19.0`, which adds `--no-hooks` to `grove create` and `grove review`. `v0.18.0` added event hooks, named ports, `.env` include and exclude patterns, GitLab merge requests in `grove review`, `grove why`, and guardrails for agents: a worktree limit, parallel-edit warnings, and non-interactive failures.
+Latest published tag: `v0.19.1`, a fix release: `.env*` copies skip files that git tracks. `v0.19.0` added `--no-hooks` to `grove create` and `grove review`. `v0.18.0` added event hooks, named ports, `.env` include and exclude patterns, GitLab merge requests in `grove review`, `grove why`, and guardrails for agents: a worktree limit, parallel-edit warnings, and non-interactive failures.
 
 ## Recently shipped
 

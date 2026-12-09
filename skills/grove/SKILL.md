@@ -55,7 +55,7 @@ grove create feature/my-branch --no-hooks   # skip afterCreate, afterDetachedCre
 
 Creates worktree, copies `.env*`, sets up symlinks, copies `copyDirs`, runs `afterCreate`. Detached creates skip `copyDirs` when `copyDirsOnDetach` is `false`. Rolls back `git worktree add` on setup failure and deletes the branch if create made it. A branch that exists only on a remote is checked out from it with upstream tracking.
 
-`.env*` copies are written only inside the worktree. When a symlink on the destination path leads outside the worktree, or the destination is a symlink to a missing file, `create` and `sync` fail with `unsafe .env destination`, and `create` rolls back.
+`.env*` files that git tracks in the main checkout or in the worktree are never copied: the worktree keeps its committed version, `portEnv` does not change it, and a file the branch deleted is not restored. `.env*` copies are written only inside the worktree. When a symlink on the destination path leads outside the worktree, or the destination is a symlink to a missing file, `create` and `sync` fail with `unsafe .env destination`, and `create` rolls back.
 
 `create` and `review` assign a port that is neither in Grove state nor detected as listening by one `lsof` scan (`netstat` fallback). If the scan fails, they warn on stderr and use Grove state only. If no port in the range is free, they fail before adding the worktree. `adopt` and `doctor --fix` don't scan listeners.
 
