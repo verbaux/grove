@@ -70,6 +70,48 @@ func envFilter(cfg config.Config) files.EnvFilter {
 	return files.EnvFilter{Include: cfg.EnvInclude, Exclude: cfg.EnvExclude}
 }
 
+// trackedEnvFiles returns the .env* candidates from root that git tracks in
+// either root or the destination worktree at dstTop (under dstDir).
+// It queries git at dstTop rather than dstDir so a symlinked subdirectory
+// cannot redirect git outside the worktree.
+func trackedEnvFiles(root, dstTop, dstDir string, filter files.EnvFilter) (map[string]bool, error) {
+	rels, err := files.FindEnvFiles(root, filter)
+	if err != nil || len(rels) == 0 {
+		return nil, err
+	}
+	skip, err := git.TrackedFiles(root, rels)
+	if err != nil {
+		return nil, err
+	}
+	prefix, err := filepath.Rel(dstTop, dstDir)
+	if err != nil || !filepath.IsLocal(prefix) {
+		return skip, nil
+	}
+	dstPaths := rels
+	if prefix != "." {
+		dstPaths = make([]string, len(rels))
+		for i, rel := range rels {
+			dstPaths[i] = filepath.Join(prefix, rel)
+		}
+	}
+	dstTracked, err := git.TrackedFiles(dstTop, dstPaths)
+	if err != nil {
+		return nil, err
+	}
+	if len(dstTracked) == 0 {
+		return skip, nil
+	}
+	if skip == nil {
+		skip = make(map[string]bool, len(dstTracked))
+	}
+	for i, dstPath := range dstPaths {
+		if dstTracked[dstPath] {
+			skip[rels[i]] = true
+		}
+	}
+	return skip, nil
+}
+
 // portEnvValues maps each variable named in cfg.PortEnv to the port and each
 // variable listed under a name in cfg.Ports to that named port. A named port
 // missing from named, such as one added to the config after the worktree was

@@ -580,6 +580,30 @@ func PathPrefix(dir string) (string, error) {
 	return filepath.FromSlash(strings.TrimSuffix(out, "/")), nil
 }
 
+// TrackedFiles reports which of paths (relative to dir) are tracked by git
+// in the working tree at dir.
+func TrackedFiles(dir string, paths []string) (map[string]bool, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	args := make([]string, 0, len(paths)+6)
+	args = append(args, "-C", dir, "--literal-pathspecs", "ls-files", "-z", "--")
+	for _, p := range paths {
+		args = append(args, filepath.ToSlash(p))
+	}
+	out, err := runStdoutRaw(args...)
+	if err != nil {
+		return nil, err
+	}
+	tracked := make(map[string]bool)
+	for _, name := range strings.Split(out, "\x00") {
+		if name != "" {
+			tracked[filepath.FromSlash(name)] = true
+		}
+	}
+	return tracked, nil
+}
+
 // DefaultBranch returns the repository's default branch (e.g. "main").
 // Prefers the remote's HEAD (origin/HEAD); falls back to the main worktree's
 // branch. Returns "" if neither can be determined.

@@ -184,8 +184,13 @@ func applySyncFiles(root string, cfg config.Config, alias string, entry state.Wo
 	run.result.dir = run.dir
 	run.skipUnexpanded(symlinks.Warnings, copyDirs.Warnings, quiet)
 
-	envDst := files.EnvDestination{Top: entry.Path, Dir: run.dir, Vars: portEnvValues(cfg, entry.Port, entry.Ports)}
-	copiedEnv, err := ops.CopyMissingEnvFiles(root, envDst, envFilter(cfg))
+	filter := envFilter(cfg)
+	skipEnv, err := trackedEnvFiles(root, entry.Path, run.dir, filter)
+	if err != nil {
+		return run.result, run.conflicts, err
+	}
+	envDst := files.EnvDestination{Top: entry.Path, Dir: run.dir, Vars: portEnvValues(cfg, entry.Port, entry.Ports), Skip: skipEnv}
+	copiedEnv, err := ops.CopyMissingEnvFiles(root, envDst, filter)
 	run.result.CopiedEnv = append(run.result.CopiedEnv, copiedEnv...)
 	if err != nil {
 		return run.result, run.conflicts, err

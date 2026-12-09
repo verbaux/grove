@@ -61,7 +61,8 @@ Grove will:
     state or detected as listening (if the listener scan fails, warn and use
     Grove state only)
   - Create the worktree with git worktree add
-  - Copy all .env* files found in the project
+  - Copy untracked .env* files found in the project (git-tracked files are
+    left untouched and are not modified by portEnv)
   - Create symlinks for configured directories (e.g. node_modules)
   - Run the afterCreate command if configured
 
@@ -245,8 +246,14 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		setupErr = err
 		return result, setupErr
 	}
-	envDst := files.EnvDestination{Top: worktreePath, Dir: setupDir, Vars: portEnvValues(cfg, port, named)}
-	copied, err := files.CopyEnvFiles(root, envDst, envFilter(cfg))
+	filter := envFilter(cfg)
+	skipEnv, err := trackedEnvFiles(root, worktreePath, setupDir, filter)
+	if err != nil {
+		setupErr = err
+		return result, setupErr
+	}
+	envDst := files.EnvDestination{Top: worktreePath, Dir: setupDir, Vars: portEnvValues(cfg, port, named), Skip: skipEnv}
+	copied, err := files.CopyMissingEnvFiles(root, envDst, filter)
 	if err != nil {
 		setupErr = err
 		return result, setupErr

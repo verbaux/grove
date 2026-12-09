@@ -163,3 +163,54 @@ func TestCopyEnvFilesRefusesEnvLinkedToFileOutsideWorktree(t *testing.T) {
 		t.Fatalf("destination link was replaced: %v", err)
 	}
 }
+
+func TestCopyEnvFilesSkipsSpecifiedPaths(t *testing.T) {
+	src := t.TempDir()
+	touch(t, src, ".env")
+	touch(t, src, "apps/web/.env.dev")
+	skip := map[string]bool{filepath.Join("apps", "web", ".env.dev"): true}
+
+	// CopyMissingEnvFiles and Preview.CopyMissingEnvFiles must skip a path
+	// even when it does not exist in dst yet.
+	missingDst := t.TempDir()
+	missingTarget := EnvDestination{Top: missingDst, Dir: missingDst, Skip: skip}
+
+	previewCopied, err := NewPreview(missingDst).CopyMissingEnvFiles(src, missingTarget, EnvFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(previewCopied) != 1 || previewCopied[0] != ".env" {
+		t.Fatalf("Preview.CopyMissingEnvFiles = %v, want [.env]", previewCopied)
+	}
+
+	copied, err := CopyMissingEnvFiles(src, missingTarget, EnvFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(copied) != 1 || copied[0] != ".env" {
+		t.Fatalf("CopyMissingEnvFiles = %v, want [.env]", copied)
+	}
+	if _, err := os.Stat(filepath.Join(missingDst, "apps", "web", ".env.dev")); !os.IsNotExist(err) {
+		t.Fatalf("skipped file should not exist in missingDst: %v", err)
+	}
+
+	// CopyEnvFiles (replace=true) must not overwrite an existing skipped file.
+	replaceDst := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(replaceDst, "apps", "web"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(replaceDst, "apps", "web", ".env.dev"), []byte("BRANCH=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	copied, err = CopyEnvFiles(src, EnvDestination{Top: replaceDst, Dir: replaceDst, Skip: skip}, EnvFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(copied) != 1 || copied[0] != ".env" {
+		t.Fatalf("CopyEnvFiles = %v, want [.env]", copied)
+	}
+	got, err := os.ReadFile(filepath.Join(replaceDst, "apps", "web", ".env.dev"))
+	if err != nil || string(got) != "BRANCH=1\n" {
+		t.Fatalf("skipped file = %q, %v; want BRANCH=1", got, err)
+	}
+}

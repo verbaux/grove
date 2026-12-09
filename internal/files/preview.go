@@ -268,7 +268,7 @@ func (p *Preview) CopyMissingEnvFiles(srcDir string, dst EnvDestination, filter 
 	if _, err := envDestPrefix(dst); err != nil {
 		return nil, err
 	}
-	return missingEnvFiles(p, srcDir, dst.Dir, filter, func(src, to string) error {
+	return missingEnvFiles(p, srcDir, dst.Dir, filter, dst.Skip, func(src, to string) error {
 		if err := ensureWithinRoot(dst.Top, to); err != nil {
 			return err
 		}

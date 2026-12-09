@@ -29,6 +29,9 @@ type EnvDestination struct {
 	// Vars maps variable names to the values that each copy gets, with the
 	// rules of envVarRewriter.
 	Vars map[string]string
+	// Skip lists relative paths (from srcDir) that must not be copied,
+	// such as files tracked by git.
+	Skip map[string]bool
 }
 
 // writeEnvData writes a copy's content; tests replace it to fail a write.
@@ -71,6 +74,9 @@ func copyEnvFiles(srcDir string, dst EnvDestination, filter EnvFilter, replace b
 
 	var copied []string
 	for _, rel := range rels {
+		if dst.Skip[rel] {
+			continue
+		}
 		name := filepath.Join(prefix, rel)
 		full := filepath.Join(dst.Top, name)
 		if !replace {
