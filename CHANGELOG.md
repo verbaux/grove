@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- `grove create --pr <number>` (with optional `--provider`) checks out a GitHub PR or GitLab MR as a full development worktree: runs `afterCreate` and `create` event hooks (with `GROVE_PR`), skips `review` hooks, and is ignored by `grove prune --reviews`
+- `grove review --setup` opts in to running `afterCreate` and the `create` event hooks alongside `review` hooks
+
+### Changed
+
+- `grove review` now skips `afterCreate`, `hooks.before.create`, and `hooks.after.create` by default so reviews stay fast and avoid running setup commands on untrusted PRs; pass `--setup` (or run `grove sync --hooks` later for `afterCreate`) to run them
+
+### Fixed
+
+- `grove review` and `grove create --pr` now reopen an existing fork branch `pr-<number>` with local commits without failing on non-fast-forward fetch (fast-forwarding when possible, otherwise keeping local commits with a warning)
+- `grove prune --reviews` no longer selects new worktrees created by `grove create` with a `pr-<number>` alias
+
 ## [0.19.1] — 2026-12-09
 
 ### Fixed

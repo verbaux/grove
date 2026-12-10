@@ -15,6 +15,13 @@ const fileName = "state.json"
 
 const defaultLockTimeout = 10 * time.Second
 
+// WorktreeEntry source values record which command created a PR worktree so
+// grove prune --reviews skips worktrees created with grove create --pr.
+const (
+	SourceCreate = "create"
+	SourceReview = "review"
+)
+
 // WorktreeEntry holds info about one grove-managed worktree.
 type WorktreeEntry struct {
 	Branch string `json:"branch"`
@@ -27,6 +34,7 @@ type WorktreeEntry struct {
 	Detached   bool           `json:"detached,omitempty"`
 	Note       string         `json:"note,omitempty"`
 	PR         int            `json:"pr,omitempty"`
+	Source     string         `json:"source,omitempty"`
 	ConfigHash string         `json:"configHash,omitempty"`
 	Created    time.Time      `json:"created"`
 }
@@ -223,14 +231,25 @@ func (s *State) SetNote(alias, note string) error {
 	return nil
 }
 
-// SetPR records the pull request number that grove review checked out into
-// the worktree.
+// SetPR records the pull request number associated with the worktree.
 func (s *State) SetPR(alias string, pr int) error {
 	entry, exists := s.Worktrees[alias]
 	if !exists {
 		return errors.New("alias \"" + alias + "\" not found")
 	}
 	entry.PR = pr
+	s.Worktrees[alias] = entry
+	return nil
+}
+
+// SetSource records which command created the worktree (e.g. SourceCreate or
+// SourceReview).
+func (s *State) SetSource(alias, source string) error {
+	entry, exists := s.Worktrees[alias]
+	if !exists {
+		return errors.New("alias \"" + alias + "\" not found")
+	}
+	entry.Source = source
 	s.Worktrees[alias] = entry
 	return nil
 }

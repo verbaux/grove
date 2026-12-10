@@ -692,7 +692,7 @@ func diagReviewCLI(root string) diagnostic {
 	// doctor has no --provider, so name the host it assumed.
 	source := fmt.Sprintf("code host from origin: %s; for a self-hosted GitLab on another domain, run grove review --provider gitlab", host.name)
 	if _, err := exec.LookPath(host.cli); err != nil {
-		return diagnostic{levelWarn, fmt.Sprintf("%s CLI not found — 'grove review' will not work (%s)", host.cli, source)}
+		return diagnostic{levelWarn, fmt.Sprintf("%s CLI not found — 'grove review' and 'grove create --pr' will not work (%s)", host.cli, source)}
 	}
 	return diagnostic{levelOK, fmt.Sprintf("%s CLI available (%s)", host.cli, source)}
 }

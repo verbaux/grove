@@ -22,6 +22,7 @@ var (
 	reviewJSON     bool
 	reviewProvider string
 	reviewNoHooks  bool
+	reviewSetup    bool
 )
 
 func init() {
@@ -29,7 +30,8 @@ func init() {
 	reviewCmd.Flags().StringVar(&reviewName, "name", "", "alias for the worktree (default: pr-<number>)")
 	reviewCmd.Flags().BoolVar(&reviewJSON, "json", false, "print the PR list or created worktree as JSON")
 	reviewCmd.Flags().StringVar(&reviewProvider, "provider", "", "code host: github or gitlab (default: detected from the origin remote)")
-	reviewCmd.Flags().BoolVar(&reviewNoHooks, "no-hooks", false, "skip afterCreate and the create and review event hooks")
+	reviewCmd.Flags().BoolVar(&reviewNoHooks, "no-hooks", false, "skip all hooks, including review and create hooks")
+	reviewCmd.Flags().BoolVar(&reviewSetup, "setup", false, "also run afterCreate and the create event hooks")
 }
 
 var reviewCmd = &cobra.Command{
@@ -46,6 +48,12 @@ Grove will:
   - Create a worktree for the PR
   - Assign a port the same way grove create does
   - Copy all .env* files and create symlinks as usual
+  - Run hooks.before.review and hooks.after.review
+
+By default, grove review skips afterCreate, hooks.before.create, and
+hooks.after.create so reviews stay fast and do not run project setup commands
+on untrusted PRs. Pass --setup to run them (or use grove create --pr <number>
+to check out a PR for active development).
 
 The code host comes from the origin remote: a host name that contains
 "gitlab" means GitLab, anything else GitHub. Use --provider for a
@@ -53,6 +61,7 @@ self-hosted GitLab on another domain.
 
 With --no-hooks, no hook runs: afterCreate, hooks.before.review,
 hooks.before.create, hooks.after.create, and hooks.after.review are skipped.
+--setup and --no-hooks cannot be combined.
 
 Requires the GitHub CLI (gh) or the GitLab CLI (glab) to be installed and
 authenticated.`,
@@ -112,6 +121,10 @@ func fetchPRList() ([]prListItem, error) {
 }
 
 func runReview(cmd *cobra.Command, args []string) error {
+	if reviewSetup && reviewNoHooks {
+		return fmt.Errorf("--setup and --no-hooks cannot be combined")
+	}
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -216,9 +229,28 @@ func renderPRTable(items []prListItem) string {
 	return sb.String()
 }
 
+func parsePRNumber(raw string) (int, error) {
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("expected a PR or MR number (without !), got %q", raw)
+	}
+	return n, nil
+}
+
+func reviewSkipNotice(cfg config.Config) string {
+	if len(cfg.AfterCreate) > 0 {
+		return "  ⚠ skipping setup hooks on review — pass --setup or run grove sync --hooks later"
+	}
+	if len(cfg.HooksFor(config.HookBefore, config.EventCreate)) > 0 ||
+		len(cfg.HooksFor(config.HookAfter, config.EventCreate)) > 0 {
+		return "  ⚠ skipping create hooks on review — pass --setup to run them"
+	}
+	return ""
+}
+
 func runReviewCheckout(host reviewHost, number string) error {
-	if _, err := strconv.Atoi(number); err != nil {
-		return fmt.Errorf("expected a PR or MR number (without !), got %q", number)
+	if _, err := parsePRNumber(number); err != nil {
+		return err
 	}
 
 	cwd, err := os.Getwd()
@@ -279,26 +311,28 @@ func runReviewCheckout(host reviewHost, number string) error {
 		}
 	}
 
-	from := ""
-	if pr.IsCrossRepository {
-		refspec := fmt.Sprintf(host.forkRef+":%s", pr.Number, branch)
-		if err := git.Fetch("origin", refspec); err != nil {
-			return fmt.Errorf("fetching fork PR: %w", err)
-		}
-	} else {
-		if err := git.Fetch("origin", pr.HeadRefName); err != nil {
-			return fmt.Errorf("fetching branch: %w", err)
-		}
-		from = "origin/" + pr.HeadRefName
-		if git.LocalBranchExists(branch) {
-			if err := syncReviewBranch(branch, from); err != nil {
-				return err
-			}
-		}
+	from, createdBranch, err := fetchPRBranch(host, pr, branch, out)
+	if err != nil {
+		return err
 	}
-	fmt.Fprintln(out, "  ✓ branch fetched")
 
-	result, err := doCreate(root, cfg, &s, branch, alias, from, false, reviewJSON, reviewNoHooks, pr.Number)
+	skipCreateHooks := !reviewSetup || reviewNoHooks
+	skipNotice := noHooksNotice(reviewNoHooks)
+	if !reviewNoHooks && !reviewSetup {
+		skipNotice = reviewSkipNotice(cfg)
+	}
+
+	result, err := doCreate(root, cfg, &s, createOptions{
+		Branch:          branch,
+		Alias:           alias,
+		From:            from,
+		Quiet:           reviewJSON,
+		SkipCreateHooks: skipCreateHooks,
+		SkipNotice:      skipNotice,
+		PR:              pr.Number,
+		Source:          state.SourceReview,
+		CreatedBranch:   createdBranch,
+	})
 	if err != nil {
 		return err
 	}
@@ -353,16 +387,55 @@ func reviewBranch(pr prInfo) string {
 	return pr.HeadRefName
 }
 
+// fetchPRBranch fetches the PR or MR head from origin and returns the base ref
+// for git worktree add (empty for fork PRs, which create branch on first fetch
+// or sync an existing local branch via FETCH_HEAD) and whether this fetch
+// created branch locally.
+func fetchPRBranch(host reviewHost, pr prInfo, branch string, out io.Writer) (string, bool, error) {
+	if pr.IsCrossRepository {
+		if git.LocalBranchExists(branch) {
+			ref := fmt.Sprintf(host.forkRef, pr.Number)
+			if err := git.Fetch("origin", ref); err != nil {
+				return "", false, fmt.Errorf("fetching fork PR: %w", err)
+			}
+			label := fmt.Sprintf("%s%d", host.item, pr.Number)
+			if err := syncReviewBranch(branch, "FETCH_HEAD", label, out); err != nil {
+				return "", false, err
+			}
+			fmt.Fprintln(out, "  ✓ branch fetched")
+			return "", false, nil
+		}
+		refspec := fmt.Sprintf(host.forkRef+":%s", pr.Number, branch)
+		if err := git.Fetch("origin", refspec); err != nil {
+			return "", false, fmt.Errorf("fetching fork PR: %w", err)
+		}
+		fmt.Fprintln(out, "  ✓ branch fetched")
+		return "", true, nil
+	}
+	if err := git.Fetch("origin", pr.HeadRefName); err != nil {
+		return "", false, fmt.Errorf("fetching branch: %w", err)
+	}
+	from := "origin/" + pr.HeadRefName
+	if git.LocalBranchExists(branch) {
+		if err := syncReviewBranch(branch, from, from, out); err != nil {
+			return "", false, err
+		}
+	}
+	fmt.Fprintln(out, "  ✓ branch fetched")
+	return from, false, nil
+}
+
 // syncReviewBranch fast-forwards an existing local PR branch to the freshly
 // fetched remote head. A diverged or checked-out branch is kept as is, with a
-// warning, so local commits are never discarded.
-func syncReviewBranch(branch, remoteRef string) error {
+// warning, so local commits are never discarded. label names remoteRef in
+// user-facing messages (e.g. "PR #42" instead of "FETCH_HEAD").
+func syncReviewBranch(branch, remoteRef, label string, out io.Writer) error {
 	updated, err := git.FastForwardBranch(branch, remoteRef)
 	if err != nil {
 		return fmt.Errorf("updating local branch %q: %w", branch, err)
 	}
 	if updated {
-		fmt.Fprintf(reviewOut(), "  ✓ fast-forwarded local branch %q to %s\n", branch, remoteRef)
+		fmt.Fprintf(out, "  ✓ fast-forwarded local branch %q to %s\n", branch, label)
 		return nil
 	}
 	_, behind, err := git.AheadBehind(branch, remoteRef)
@@ -370,7 +443,7 @@ func syncReviewBranch(branch, remoteRef string) error {
 		return err
 	}
 	if behind > 0 {
-		fmt.Fprintf(os.Stderr, "  warning: local branch %q is %d commit(s) behind %s and was not updated (diverged or checked out elsewhere)\n", branch, behind, remoteRef)
+		fmt.Fprintf(os.Stderr, "  warning: local branch %q is %d commit(s) behind %s and was not updated (diverged or checked out elsewhere)\n", branch, behind, label)
 	}
 	return nil
 }

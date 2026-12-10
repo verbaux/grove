@@ -103,9 +103,9 @@ Nothing is symlinked by default: `node_modules` is offered only when `package.js
 
 ---
 
-### `grove create <branch>`
+### `grove create [branch]`
 
-Creates a worktree for a branch and sets it up automatically:
+Creates a worktree for a branch (or a pull/merge request with `--pr`) and sets it up automatically:
 
 1. Runs `git worktree add`
 2. Copies `.env*` files that git does not track (recursively, preserving directory structure)
@@ -122,10 +122,12 @@ If the branch doesn't exist locally but exists on a remote (`origin` preferred),
 
 | Flag              | Description                                          |
 | ----------------- | ---------------------------------------------------- |
+| `--pr <number>`   | Check out a GitHub PR or GitLab MR (without `!`) for development (runs `create` hooks, skips `review` hooks, ignored by `prune --reviews`) |
+| `--provider <host>` | Code host for `--pr`: `github` or `gitlab` (default: detected from `origin`) |
 | `--name <alias>`  | Custom alias (default: last segment of branch name)  |
 | `--from <branch>` | Create the new branch from this base instead of HEAD |
 | `--detach`        | Skip symlinks; run `afterDetachedCreate` before `afterCreate` |
-| `--json`          | Print created worktree details as JSON               |
+| `--json`          | Print created worktree details as JSON (`--pr` adds `pr`, `fork`, `provider`) |
 | `--no-hooks`      | Skip `afterCreate`, `afterDetachedCreate`, and the `create` event hooks |
 
 After `--no-hooks`, Grove state looks the same as after a full setup, and `grove why`, `grove status`, and `grove doctor` do not report the skipped hooks. `grove sync --hooks` runs only `afterCreate`; to run `afterDetachedCreate` or an event hook later, call it yourself with `grove exec`. `grove exec` does not set `GROVE_EVENT` or `GROVE_PR`, so a hook that reads them needs them set by hand.
@@ -144,6 +146,9 @@ grove create feature/auth --from main
 
 # Standalone worktree without symlinks (e.g. branch has different deps)
 grove create feature/big-deps-bump --detach
+
+# Check out your own PR #42 to address review comments (full setup, no review hooks)
+grove create --pr 42
 
 # Machine-readable result for scripts and agents
 grove create feature/auth --json
@@ -542,7 +547,7 @@ The base branch is `--base`, else `baseBranch` from `.groverc.json`, else auto-d
 
 Stale candidates can include **unpublished, unmerged local work**. Inspect `grove prune --stale --dry-run` before running `grove prune --stale`. The selection reason is shown in the text heading and each JSON candidate's `reason`. With `--stale --delete-branch`, branch deletion uses `git branch -d`, keeping unmerged branches with a warning; `--force` permits `-D`. In the ordinary merged-only mode, `--delete-branch` deletes a branch only while it still points at the commit that the merge check proved merged. A branch that moved since the check, or that another worktree has checked out, is rebasing, or is bisecting, is kept with a warning. A worktree whose checked-out branch no longer matches Grove state, for example after `git switch`, is skipped.
 
-`--reviews` replaces the merge check with one condition: `grove review` created the worktree. It selects those worktrees whether or not the PR is merged, and needs neither `gh` nor network access. A worktree counts when `grove review` saved its PR number in state, which also covers a custom `--name`. Any other worktree counts only when its alias is `pr-<number>`; this covers review worktrees created by earlier Grove versions, which have no saved PR number. A worktree on the base branch is never selected. The reason is shown in each JSON candidate's `reason`. `--reviews` cannot be combined with `--stale` or `--base`. With `--reviews --delete-branch`, branch deletion uses `git branch -d`, keeping unmerged branches with a warning; `--force` permits `-D`.
+`--reviews` replaces the merge check with one condition: `grove review` created the worktree. It selects those worktrees whether or not the PR is merged, and needs neither `gh` nor network access. A worktree counts when `grove review` saved its PR number in state, which also covers a custom `--name`. Worktrees created with `grove create` (including `grove create --pr` and `--name pr-<number>`) are never selected. Any other legacy entry without a saved source counts only when its alias is `pr-<number>`; this covers review worktrees created by earlier Grove versions, which have no saved PR number. A worktree on the base branch is never selected. The reason is shown in each JSON candidate's `reason`. `--reviews` cannot be combined with `--stale` or `--base`. With `--reviews --delete-branch`, branch deletion uses `git branch -d`, keeping unmerged branches with a warning; `--force` permits `-D`.
 
 **Flags:**
 
@@ -662,7 +667,7 @@ Checks:
 - every worktree has the ports named in `ports` (a warning otherwise)
 - configured `symlink` and `copyDirs` paths still exist in the main repo (warn on stale entries)
 - detected project conventions (husky, package managers, direnv, mise, Python, Cargo, Gradle, …) suggest config additions
-- the CLI for the `origin` code host (`gh` or `glab`) is installed (needed for `grove review`)
+- the CLI for the `origin` code host (`gh` or `glab`) is installed (needed for `grove review` and `grove create --pr`)
 
 ```sh
 grove doctor
@@ -761,8 +766,11 @@ Check out a GitHub pull request or a GitLab merge request into a new worktree. R
 # List open PRs
 grove review
 
-# Check out PR #42 into a worktree
+# Check out PR #42 into a lightweight review worktree (skips afterCreate and create hooks)
 grove review 42
+
+# Also run afterCreate and the create event hooks
+grove review 42 --setup
 
 # Custom alias (default: pr-42)
 grove review 42 --name hotfix
@@ -774,17 +782,19 @@ grove review 42 --json
 # Self-hosted GitLab on a domain without "gitlab" in its name
 grove review 42 --provider gitlab
 
-# Skip afterCreate and the create and review event hooks
+# Skip all hooks, including review and create hooks
 grove review 42 --no-hooks
 ```
 
 Grove picks the code host from the `origin` remote: a host name that contains `gitlab` means GitLab, anything else means GitHub. To override the choice, pass `--provider github` or `--provider gitlab`. For GitLab, the number is the merge request's `!` number (`iid`) without the `!`, and `--json` lists merge requests in the same shape as pull requests: `number`, `title`, `author.login`, and `headRefName`.
 
-Grove fetches the PR branch, creates the worktree, and runs the usual setup (`.env` copy, symlinks, `afterCreate`). Works with fork PRs too.
+Grove fetches the PR branch, creates the worktree, copies `.env*` files, creates symlinks and `copyDirs`, assigns a port, and runs `hooks.before.review` and `hooks.after.review`. Works with fork PRs too.
 
-Fork PRs are checked out into a dedicated local branch `pr-<number>`, so a fork's `main` never touches your local `main`. GitLab merge requests from a fork are fetched through `refs/merge-requests/<number>/head` into the same `pr-<number>` branch. For same-repo PRs, an existing local branch is fast-forwarded to the fetched head; a diverged branch is kept as is, with a warning.
+By default, `grove review` skips `afterCreate`, `hooks.before.create`, and `hooks.after.create` so reviews stay fast and avoid running project setup commands on untrusted PRs. Pass `--setup` to run them (or run `grove sync --hooks` later to run `afterCreate`). To check out a PR for active development instead of review, use `grove create --pr <number>`.
 
-`--no-hooks` skips `afterCreate` and the `create` and `review` event hooks. What it leaves undone is described under [`grove create`](#grove-create-branch).
+Fork PRs are checked out into a dedicated local branch `pr-<number>`, so a fork's `main` never touches your local `main`. GitLab merge requests from a fork are fetched through `refs/merge-requests/<number>/head` into the same `pr-<number>` branch. For both same-repo and fork PRs, an existing local branch is fast-forwarded to the fetched head; a diverged branch is kept as is, with a warning.
+
+`--no-hooks` skips all hooks (`afterCreate`, `create`, and `review` event hooks) and cannot be combined with `--setup`. What it leaves undone is described under [`grove create`](#grove-create-branch).
 
 To remove every review worktree at once, run `grove prune --reviews`.
 
@@ -888,7 +898,7 @@ Example: `../` + `myapp` + `-` + `auth` → `../myapp-auth`
 
 ### `.grove/state.json` — don't commit this
 
-Local state that maps aliases to paths, ports, protection flags, optional notes, the PR number of worktrees created by `grove review`, and the `.groverc.json` setup hash used when each worktree was created. Add `.grove/` to your `.gitignore`.
+Local state that maps aliases to paths, ports, protection flags, optional notes, the PR number and source (`create` or `review`) of worktrees, and the `.groverc.json` setup hash used when each worktree was created. Add `.grove/` to your `.gitignore`.
 
 Grove writes this file atomically. Mutating commands also coordinate through `.grove/state.lock`, wait up to 10 seconds for another Grove process, and reread the latest state before applying a change. The lock file may remain on disk; the operating system releases the actual lock when the process exits.
 
@@ -1033,9 +1043,9 @@ The `hooks` block runs commands before and after `create`, `review`, and `remove
 | `before.remove` | After `beforeRemove` | The worktree | Stops the removal |
 | `after.remove` | After `afterRemove` | Project root | Exits non-zero; the worktree is already removed |
 
-`grove review` runs `before.review`, then `before.create`, and after setup `after.create` and then `after.review`. `grove sync` and orphan or stale-entry cleanup run no event hooks. A before hook stops the command when it fails; checks that fail earlier (a taken alias, the `maxWorktrees` limit) stop it before any before hook runs. `grove why` lists the configured event hooks.
+`grove review` runs `before.review` and `after.review` by default, skipping `afterCreate`, `before.create`, and `after.create`; pass `--setup` to run `before.review`, `before.create`, `afterCreate`, `after.create`, and `after.review`. `grove create --pr` runs `before.create`, `afterCreate`, and `after.create`, and skips `review` hooks. `grove sync` and orphan or stale-entry cleanup run no event hooks. A before hook stops the command when it fails; checks that fail earlier (a taken alias, the `maxWorktrees` limit) stop it before any before hook runs. `grove why` lists the configured event hooks.
 
-Every command gets `GROVE_EVENT` (`create`, `review`, or `remove`). In a `grove review` run, every command in `hooks` also gets `GROVE_PR`. Remove hooks get it too when the worktree was created by `grove review` and state holds its PR number. `before.review` gets only `GROVE_ALIAS` and `GROVE_BRANCH`, because the path and port do not exist yet; the other hooks get the usual `GROVE_*` variables. An unknown phase or event name, such as `"creat"`, is an error when Grove loads the config.
+Every command gets `GROVE_EVENT` (`create`, `review`, or `remove`). In a `grove review` or `grove create --pr` run, every command in `hooks` also gets `GROVE_PR`. Remove hooks get it too when state holds a PR number for the worktree. `before.review` gets only `GROVE_ALIAS` and `GROVE_BRANCH`, because the path and port do not exist yet; the other hooks get the usual `GROVE_*` variables. An unknown phase or event name, such as `"creat"`, is an error when Grove loads the config.
 
 ## Detached worktrees (`--detach`)
 

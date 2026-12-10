@@ -20,11 +20,13 @@ import (
 )
 
 var (
-	createName    string
-	createFrom    string
-	createDetach  bool
-	createJSON    bool
-	createNoHooks bool
+	createName     string
+	createFrom     string
+	createDetach   bool
+	createJSON     bool
+	createNoHooks  bool
+	createPR       string
+	createProvider string
 )
 
 func init() {
@@ -34,6 +36,8 @@ func init() {
 	createCmd.Flags().BoolVar(&createDetach, "detach", false, "create worktree without symlinks (runs afterDetachedCreate before afterCreate)")
 	createCmd.Flags().BoolVar(&createJSON, "json", false, "print created worktree details as JSON")
 	createCmd.Flags().BoolVar(&createNoHooks, "no-hooks", false, "skip afterCreate, afterDetachedCreate, and the create event hooks")
+	createCmd.Flags().StringVar(&createPR, "pr", "", "check out a pull or merge request number (without !) into a new worktree")
+	createCmd.Flags().StringVar(&createProvider, "provider", "", "code host for --pr: github or gitlab (default: detected from the origin remote)")
 }
 
 type createResult struct {
@@ -49,12 +53,16 @@ type createResult struct {
 	SkippedSymlinks []string       `json:"skippedSymlinks"`
 	CopiedDirs      []string       `json:"copiedDirs"`
 	SkippedCopyDirs []string       `json:"skippedCopyDirs"`
+	PR              int            `json:"pr,omitempty"`
+	Fork            bool           `json:"fork,omitempty"`
+	Provider        string         `json:"provider,omitempty"`
 }
 
 var createCmd = &cobra.Command{
-	Use:   "create <branch>",
-	Short: "Create a new worktree for a branch",
-	Long: `Create a new git worktree for a branch and set it up automatically.
+	Use:   "create [branch]",
+	Short: "Create a new worktree for a branch or pull request",
+	Long: `Create a new git worktree for a branch (or a pull/merge request with --pr)
+and set it up automatically.
 
 Grove will:
   - Assign a port, and one for each name in "ports", that is not in Grove
@@ -66,6 +74,11 @@ Grove will:
   - Create symlinks for configured directories (e.g. node_modules)
   - Run the afterCreate command if configured
 
+With --pr <number>, Grove fetches the GitHub pull request or GitLab merge
+request (via gh or glab) and sets it up as a full development worktree: it
+runs afterCreate and the create event hooks (with GROVE_PR set), skips
+review event hooks, and is not selected by grove prune --reviews.
+
 With --detach, symlinks are skipped. If afterDetachedCreate is configured,
 its commands run before afterCreate (useful for installing dependencies
 locally instead of relying on symlinked node_modules).
@@ -74,11 +87,34 @@ With --no-hooks, no hook runs: afterCreate, afterDetachedCreate,
 hooks.before.create, and hooks.after.create are skipped.
 
 The branch will be created if it doesn't already exist.`,
-	Args: cobra.ExactArgs(1),
+	Args: cobra.MaximumNArgs(1),
 	RunE: runCreate,
 }
 
+func createOut() io.Writer {
+	if createJSON {
+		return os.Stderr
+	}
+	return os.Stdout
+}
+
 func runCreate(cmd *cobra.Command, args []string) error {
+	if createPR != "" {
+		if len(args) > 0 {
+			return fmt.Errorf("--pr cannot be combined with a branch argument")
+		}
+		if createFrom != "" {
+			return fmt.Errorf("--pr cannot be combined with --from")
+		}
+		return runCreateFromPR(createPR)
+	}
+	if createProvider != "" {
+		return fmt.Errorf("--provider can only be used with --pr")
+	}
+	if len(args) == 0 {
+		return fmt.Errorf("requires a branch argument or --pr <number>")
+	}
+
 	branch := args[0]
 
 	cwd, err := os.Getwd()
@@ -106,7 +142,16 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		alias = branchAlias(branch)
 	}
 
-	result, err := doCreate(root, cfg, &s, branch, alias, createFrom, createDetach, createJSON, createNoHooks, 0)
+	result, err := doCreate(root, cfg, &s, createOptions{
+		Branch:          branch,
+		Alias:           alias,
+		From:            createFrom,
+		Detach:          createDetach,
+		Quiet:           createJSON,
+		SkipCreateHooks: createNoHooks,
+		SkipNotice:      noHooksNotice(createNoHooks),
+		Source:          state.SourceCreate,
+	})
 	if err != nil {
 		return err
 	}
@@ -114,6 +159,114 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return printJSON(result)
 	}
 	return nil
+}
+
+func runCreateFromPR(number string) error {
+	if _, err := parsePRNumber(number); err != nil {
+		return err
+	}
+
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+
+	root, err := config.FindRoot(cwd)
+	if err != nil {
+		return err
+	}
+
+	cfg, err := config.Load(root)
+	if err != nil {
+		return err
+	}
+
+	s, err := state.Load(root)
+	if err != nil {
+		return err
+	}
+
+	host, err := resolveReviewHost(cwd, createProvider)
+	if err != nil {
+		return err
+	}
+
+	// Refuse before calling the code-host CLI or fetching a branch.
+	if err := checkWorktreeLimit(cfg, len(s.Worktrees)); err != nil {
+		return err
+	}
+	if createName != "" {
+		if err := validateAlias(createName); err != nil {
+			return err
+		}
+		if s.AliasExists(createName) {
+			return fmt.Errorf("alias %q already exists — use --name to choose a different one", createName)
+		}
+	}
+
+	if err := host.require(); err != nil {
+		return err
+	}
+
+	out := createOut()
+	fmt.Fprintf(out, "Fetching %s%s...\n", host.item, number)
+
+	pr, err := host.view(number)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "  %s%d: %s\n", host.item, pr.Number, pr.Title)
+
+	branch := reviewBranch(pr)
+	alias := createName
+	if alias == "" {
+		alias = branchAlias(branch)
+	}
+	if err := validateAlias(alias); err != nil {
+		return err
+	}
+	if s.AliasExists(alias) {
+		return fmt.Errorf("alias %q already exists — use --name to choose a different one", alias)
+	}
+
+	from, createdBranch, err := fetchPRBranch(host, pr, branch, out)
+	if err != nil {
+		return err
+	}
+
+	result, err := doCreate(root, cfg, &s, createOptions{
+		Branch:          branch,
+		Alias:           alias,
+		From:            from,
+		Detach:          createDetach,
+		Quiet:           createJSON,
+		SkipCreateHooks: createNoHooks,
+		SkipNotice:      noHooksNotice(createNoHooks),
+		PR:              pr.Number,
+		Source:          state.SourceCreate,
+		CreatedBranch:   createdBranch,
+	})
+	if err != nil {
+		return err
+	}
+	result.PR = pr.Number
+	result.Fork = pr.IsCrossRepository
+	result.Provider = host.name
+
+	if pr.IsCrossRepository {
+		fmt.Fprintf(out, "  Note: fork %s%d checked out as local branch %q — push requires adding the fork as a remote\n", host.item, pr.Number, branch)
+	}
+	if createJSON {
+		return printJSON(result)
+	}
+	return nil
+}
+
+func noHooksNotice(noHooks bool) string {
+	if noHooks {
+		return "  ⚠ skipping hooks (--no-hooks)"
+	}
+	return ""
 }
 
 // checkWorktreeLimit refuses a new worktree when count managed worktrees
@@ -125,11 +278,36 @@ func checkWorktreeLimit(cfg config.Config, count int) error {
 	return fmt.Errorf("limit reached: %d of %d managed worktrees — remove one (grove clean, grove prune) or raise maxWorktrees in .groverc.json", count, cfg.MaxWorktrees)
 }
 
+// createOptions configures doCreate for grove create and grove review.
+type createOptions struct {
+	Branch          string
+	Alias           string
+	From            string
+	Detach          bool
+	Quiet           bool
+	SkipCreateHooks bool
+	SkipNotice      string
+	PR              int
+	Source          string
+	// CreatedBranch reports that the caller created Branch before calling
+	// doCreate (e.g., fetching a new fork PR branch), so rollback deletes it
+	// on any failure.
+	CreatedBranch bool
+}
+
 // doCreate is the shared worktree creation logic used by both `grove create` and `grove review`.
-// When detach is true, symlinks are skipped and afterDetachedCreate runs before afterCreate.
-// When noHooks is true, afterCreate, afterDetachedCreate, and the create event hooks are skipped.
-// A positive pr is saved in state as the pull request the worktree reviews.
-func doCreate(root string, cfg config.Config, s *state.State, branch, alias, from string, detach bool, quiet bool, noHooks bool, pr int) (createResult, error) {
+// When opts.Detach is true, symlinks are skipped and afterDetachedCreate runs before afterCreate.
+// When opts.SkipCreateHooks is true, afterCreate, afterDetachedCreate, and the create event hooks are skipped.
+// A positive opts.PR is saved in state; opts.Source records whether create or review created the entry.
+func doCreate(root string, cfg config.Config, s *state.State, opts createOptions) (createResult, error) {
+	branch := opts.Branch
+	alias := opts.Alias
+	from := opts.From
+	detach := opts.Detach
+	quiet := opts.Quiet
+	skipHooks := opts.SkipCreateHooks
+	pr := opts.PR
+
 	result := createResult{
 		Alias:           alias,
 		Branch:          branch,
@@ -140,20 +318,50 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		CopiedDirs:      []string{},
 		SkippedCopyDirs: []string{},
 	}
+
+	worktreePath := ""
+	worktreeCreated := false
+	branchCreated := opts.CreatedBranch
+	var setupErr error
+	defer func() {
+		if setupErr == nil {
+			return
+		}
+		if worktreeCreated {
+			if !quiet {
+				fmt.Printf("  rolling back: removing worktree at %s\n", worktreePath)
+			}
+			if rbErr := git.RemoveWorktree(worktreePath, true); rbErr != nil {
+				fmt.Fprintf(os.Stderr, "  warning: rollback failed, manual cleanup needed: %v\n", rbErr)
+				return
+			}
+		}
+		if branchCreated {
+			if rbErr := git.DeleteBranch(branch, true); rbErr != nil {
+				fmt.Fprintf(os.Stderr, "  warning: could not delete branch %q created by this run: %v\n", branch, rbErr)
+			}
+		}
+	}()
+
 	if err := validateAlias(alias); err != nil {
-		return result, err
+		setupErr = err
+		return result, setupErr
 	}
 
 	if s.AliasExists(alias) {
-		return result, fmt.Errorf("alias %q already exists — use --name to choose a different one", alias)
+		setupErr = fmt.Errorf("alias %q already exists — use --name to choose a different one", alias)
+		return result, setupErr
 	}
 	if err := checkWorktreeLimit(cfg, len(s.Worktrees)); err != nil {
-		return result, err
+		setupErr = err
+		return result, setupErr
 	}
 
-	worktreePath, err := configuredWorktreePath(root, cfg, alias)
+	var err error
+	worktreePath, err = configuredWorktreePath(root, cfg, alias)
 	if err != nil {
-		return result, err
+		setupErr = err
+		return result, setupErr
 	}
 	result.Path = worktreePath
 
@@ -168,25 +376,29 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 	}
 	port, named, err := ports.AllocateSet(alias, cfg.PortNames(), portMin, portMax, used)
 	if err != nil {
-		return result, fmt.Errorf("port allocation: %w", err)
+		setupErr = fmt.Errorf("port allocation: %w", err)
+		return result, setupErr
 	}
 	result.Port = port
 	result.Ports = named
 
 	symlinks, err := config.ExpandSymlink(root, cfg)
 	if err != nil {
-		return result, err
+		setupErr = err
+		return result, setupErr
 	}
 	setupDir, err := projectDir(root, worktreePath)
 	if err != nil {
-		return result, err
+		setupErr = err
+		return result, setupErr
 	}
 	copyDirs := config.PathExpansion{}
 	copyDirsEnabled := cfg.ShouldCopyDirs(detach)
 	if copyDirsEnabled {
 		copyDirs, err = config.ExpandCopyDirs(root, cfg)
 		if err != nil {
-			return result, err
+			setupErr = err
+			return result, setupErr
 		}
 	}
 	symlinkWarnings := actionableExpansionWarnings(symlinks.Warnings)
@@ -210,37 +422,25 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		hookStdout = os.Stderr
 	}
 
-	if noHooks {
-		fmt.Fprintln(hookStdout, "  ⚠ skipping hooks (--no-hooks)")
+	if skipHooks {
+		if opts.SkipNotice != "" {
+			fmt.Fprintln(hookStdout, opts.SkipNotice)
+		}
 	} else if err := runEventHooks(cfg, config.HookBefore, config.EventCreate, root, hookEnv, pr, hookStdout, quiet); err != nil {
-		return result, err
+		setupErr = err
+		return result, setupErr
 	}
 
-	createdBranch, err := git.AddWorktree(worktreePath, branch, from)
+	addedBranch, err := git.AddWorktree(worktreePath, branch, from)
 	if err != nil {
-		return result, err
+		setupErr = err
+		return result, setupErr
 	}
+	worktreeCreated = true
+	branchCreated = branchCreated || addedBranch
 	if !quiet {
 		fmt.Println("  ✓ git worktree created")
 	}
-
-	var setupErr error
-	defer func() {
-		if setupErr != nil {
-			if !quiet {
-				fmt.Printf("  rolling back: removing worktree at %s\n", worktreePath)
-			}
-			if rbErr := git.RemoveWorktree(worktreePath, true); rbErr != nil {
-				fmt.Fprintf(os.Stderr, "  warning: rollback failed, manual cleanup needed: %v\n", rbErr)
-				return
-			}
-			if createdBranch {
-				if rbErr := git.DeleteBranch(branch, true); rbErr != nil {
-					fmt.Fprintf(os.Stderr, "  warning: could not delete branch %q created by this run: %v\n", branch, rbErr)
-				}
-			}
-		}
-	}()
 
 	if err := requireProjectDir(worktreePath, setupDir); err != nil {
 		setupErr = err
@@ -317,7 +517,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		fmt.Printf("  ✓ copied %s\n", strings.Join(copiedDirs, ", "))
 	}
 
-	if detach && !noHooks {
+	if detach && !skipHooks {
 		for i, command := range cfg.AfterDetachedCreate {
 			if !quiet {
 				fmt.Printf("  running afterDetachedCreate [%d/%d]: %s\n", i+1, len(cfg.AfterDetachedCreate), command)
@@ -332,7 +532,7 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 		}
 	}
 
-	if !noHooks {
+	if !skipHooks {
 		for i, command := range cfg.AfterCreate {
 			if !quiet {
 				fmt.Printf("  running [%d/%d]: %s\n", i+1, len(cfg.AfterCreate), command)
@@ -381,7 +581,14 @@ func doCreate(root string, cfg config.Config, s *state.State, branch, alias, fro
 			}
 		}
 		if pr > 0 {
-			return latest.SetPR(alias, pr)
+			if err := latest.SetPR(alias, pr); err != nil {
+				return err
+			}
+		}
+		if opts.Source != "" {
+			if err := latest.SetSource(alias, opts.Source); err != nil {
+				return err
+			}
 		}
 		return nil
 	}); err != nil {

@@ -42,7 +42,7 @@ func TestSyncReviewBranchFastForwardsStaleBranch(t *testing.T) {
 	runGit("commit", "--allow-empty", "-m", "newer PR commit")
 	tip := runGit("rev-parse", "HEAD")
 
-	if _, err := captureStdout(t, func() error { return syncReviewBranch("feature/stale", "main") }); err != nil {
+	if _, err := captureStdout(t, func() error { return syncReviewBranch("feature/stale", "main", "main", os.Stdout) }); err != nil {
 		t.Fatal(err)
 	}
 	if got := runGit("rev-parse", "feature/stale"); got != tip {

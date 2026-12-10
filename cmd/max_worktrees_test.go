@@ -64,7 +64,7 @@ func TestCreateRechecksLimitOnFreshStateAndRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = doCreate(dir, limitConfig(1), &stale, "feature/two", "two", "", false, true, false, 0)
+	_, err = doCreate(dir, limitConfig(1), &stale, createOptions{Branch: "feature/two", Alias: "two", Quiet: true})
 	if err == nil || !strings.Contains(err.Error(), "limit reached") {
 		t.Fatalf("err = %v, want limit error", err)
 	}

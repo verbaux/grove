@@ -86,8 +86,10 @@ This can include unpublished local work: preview with --dry-run first.
 With --stale --delete-branch, unmerged branches are kept unless --force is set.
 
 With --reviews, instead select every worktree created by grove review, whether
-or not its PR is merged. A worktree counts when grove review saved its PR
-number, or when its alias is pr-<number>. No network access is needed.
+or not its PR is merged. Worktrees created by grove create (including
+grove create --pr and --name pr-<number>) are never selected. A worktree counts
+when grove review saved its PR number, or for legacy entries without a saved
+source when its alias is pr-<number>. No network access is needed.
 --reviews cannot be combined with --stale or --base.
 With --reviews --delete-branch, unmerged branches are kept unless --force is set.
 
@@ -392,9 +394,13 @@ func (c pruneCandidate) verifyUnchanged() error {
 }
 
 // reviewReason explains why a worktree counts as created by grove review, or
-// returns "" when it does not. An entry without a PR number still counts when
-// its alias is pr-<number>, the alias grove review assigns by default.
+// returns "" when it does not. Entries explicitly created by grove create
+// never count, even when they track a PR or use a pr-<number> alias. Legacy
+// entries without a PR number still count when their alias is pr-<number>.
 func reviewReason(alias string, entry state.WorktreeEntry) string {
+	if entry.Source == state.SourceCreate {
+		return ""
+	}
 	if entry.PR > 0 {
 		return fmt.Sprintf("review of PR #%d", entry.PR)
 	}

@@ -10,8 +10,8 @@ Worktree path formula: ` + "`<worktreeDir>/<prefix>-<alias>/`" + `.
 
 ### Commands
 
-- ` + "`grove create <branch> --json`" + ` — create worktree (.env copy, symlinks, hooks); prints alias, path, port. ` + "`--name <alias>`" + `, ` + "`--from <base>`" + `, ` + "`--detach`" + ` (no shared symlinks), ` + "`--no-hooks`" + ` (skip hooks)
-- ` + "`grove review <pr-number> --json`" + ` — check out a GitHub PR or GitLab MR into a worktree (requires gh or glab CLI; ` + "`--provider gitlab`" + ` for self-hosted GitLab on another domain; ` + "`--no-hooks`" + ` skips hooks); without a number lists open PRs
+- ` + "`grove create <branch> --json`" + ` — create worktree (.env copy, symlinks, hooks); prints alias, path, port. ` + "`--pr <number>`" + ` (check out a PR/MR for development with full setup, no review hooks), ` + "`--provider gitlab`" + `, ` + "`--name <alias>`" + `, ` + "`--from <base>`" + `, ` + "`--detach`" + ` (no shared symlinks), ` + "`--no-hooks`" + ` (skip hooks)
+- ` + "`grove review <pr-number> --json`" + ` — check out a GitHub PR or GitLab MR for review (requires gh or glab CLI; skips ` + "`afterCreate`" + ` and ` + "`create`" + ` hooks by default, runs ` + "`review`" + ` hooks; ` + "`--setup`" + ` also runs setup/create hooks, ` + "`--provider gitlab`" + ` for self-hosted GitLab, ` + "`--no-hooks`" + ` skips all hooks); without a number lists open PRs
 - ` + "`grove exec <alias-or-index> -- <command>`" + ` — run in a worktree with ` + "`GROVE_PORT`" + ` etc. set (cd does not persist between shell calls; use ` + "`sh -c`" + ` for pipes)
 - ` + "`grove list --json`" + ` / ` + "`grove status [alias] --json`" + ` — worktrees with path, port, status, note
 - ` + "`grove why <alias> --json`" + ` — explain a worktree's path, port, env vars, symlinks, hooks (read-only)

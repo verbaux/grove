@@ -596,7 +596,7 @@ func TestCreatePreservesStateAddedAfterInitialLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := doCreate(dir, cfg, &stale, "feature/auth", "auth", "", false, true, false, 0)
+	result, err := doCreate(dir, cfg, &stale, createOptions{Branch: "feature/auth", Alias: "auth", Quiet: true})
 	if err != nil {
 		t.Fatal(err)
 	}

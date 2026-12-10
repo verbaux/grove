@@ -219,9 +219,6 @@ func TestRemoveHooksGetPRForReviewWorktrees(t *testing.T) {
 			if err := runReviewCheckout(githubHost, "7"); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Remove(log); err != nil {
-				t.Fatal(err)
-			}
 
 			if err := tc.remove(); err != nil {
 				t.Fatal(err)
@@ -253,10 +250,41 @@ func stubGH(t *testing.T, dir, cross string) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	reviewName, reviewJSON = "", false
+	reviewName, reviewJSON, reviewSetup, reviewNoHooks = "", false, false, false
 }
 
-func TestReviewRunsCreateHooksThenReviewHooksWithPR(t *testing.T) {
+func TestReviewDefaultSkipsCreateHooksAndRunsReviewHooks(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "log")
+	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
+		Before: config.EventHooks{
+			Create: config.Commands(logHook(log, "before-create")),
+			Review: config.Commands(logHook(log, "before-review")),
+		},
+		After: config.EventHooks{
+			Create: config.Commands(logHook(log, "after-create")),
+			Review: config.Commands(logHook(log, "after-review")),
+		},
+	}))
+	stubGH(t, dir, "false")
+
+	out, err := captureStdout(t, func() error { return runReviewCheckout(githubHost, "7") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := readLog(t, log)
+	want := []string{
+		"before-review event=review pr=7 dir=" + filepath.Base(dir),
+		"after-review event=review pr=7 dir=hooks-pr-7",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("hook log = %q, want %q", got, want)
+	}
+	if !strings.Contains(out, "--setup") || !strings.Contains(out, "grove sync --hooks") {
+		t.Fatalf("expected skip notice with --setup and grove sync --hooks, got:\n%s", out)
+	}
+}
+
+func TestReviewSetupRunsCreateHooksThenReviewHooksWithPR(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	dir := setupIntegrationRepo(t, hookConfig(log, config.Hooks{
 		Before: config.EventHooks{Review: config.Commands(logHook(log, "before-review"))},
@@ -266,6 +294,8 @@ func TestReviewRunsCreateHooksThenReviewHooksWithPR(t *testing.T) {
 		},
 	}))
 	stubGH(t, dir, "false")
+	reviewSetup = true
+	t.Cleanup(func() { reviewSetup = false })
 
 	if err := runReviewCheckout(githubHost, "7"); err != nil {
 		t.Fatal(err)
