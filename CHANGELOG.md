@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-10
+
 ### Added
 
 - `grove create --pr <number>` (with optional `--provider`) checks out a GitHub PR or GitLab MR as a full development worktree: runs `afterCreate` and `create` event hooks (with `GROVE_PR`), skips `review` hooks, and is ignored by `grove prune --reviews`
